@@ -122,7 +122,7 @@ Lecture :
 ## Seuils d'approbation et blocages
 | Sujet | Statut | Ce qu'il faut de votre part |
 |---|---|---|
-| Téléchargements de datasets (FLEURS, MLS, SIWIS, Common Voice) sur Colab / Drive | en attente (étape 5) | Accord + compte Google dédié (15 Go libres) |
+| Téléchargements de datasets (FLEURS, MLS, SIWIS) sur Colab / Drive | ✅ **approuvé le 29/11/2026**, prêt à exécuter (`docs/GUIDE_COLAB.md`, paquet `tools/make_colab_bundle.py`) | Créer le compte Google dédié, déposer le dossier, exécuter les notebooks 03 et 05, me renvoyer `manifests/` |
 | Compte Mozilla Data Collective (Common Voice) | en attente | Lecture et acceptation des conditions par l'équipe |
 | Entraînements GPU (étapes 6 à 8) | en attente | Accord pour lancer sur Colab |
 | Étape 8 (TTS scratch) | **bloquée** | Date limite à fixer |

@@ -44,3 +44,6 @@ Thumbs.db
 # Ne les versionner qu'avec l'accord écrit de chaque personne (docs/consentement_enregistrement.md).
 data/audio_eval/**/*.wav
 data/cache/
+
+# Paquets générés (ex. dossier Colab)
+dist/

@@ -84,7 +84,8 @@ FLEURS_REV = "70bb2e84b976b7e960aa89f1c648e09c59f894dd"   # révision figée (§
 fleurs = load_dataset("google/fleurs", "fr_fr", revision=FLEURS_REV, cache_dir=str(LOCAL / "hf"))
 rows = []
 for split in ("train", "validation", "test"):
-    for ex in fleurs[split]:
+    # métadonnées seulement : la colonne audio est retirée pour ne pas décoder les 4 158 fichiers
+    for ex in fleurs[split].remove_columns(["audio"]):
         rows.append({"split": split, "id": ex["id"], "num_samples": ex["num_samples"],
                      "duree_s": ex["num_samples"] / 16000, "genre": ex["gender"],
                      "transcription": ex["transcription"], "raw_transcription": ex["raw_transcription"]})
@@ -222,9 +223,12 @@ z = zipfile.ZipFile(ZIP)
 names = z.namelist()
 wavs = [n for n in names if n.endswith(".wav")]
 print(len(names), "fichiers,", len(wavs), "wav")
+# Arborescence réelle (les noms de dossiers ne sont pas encore vérifiés : on les affiche d'abord)
+dirs = pd.Series([n.rsplit("/", 1)[0] for n in names if "/" in n]).value_counts()
+print(dirs.head(30))
 inv = pd.DataFrame({"chemin": wavs})
 inv["fichier"] = inv.chemin.str.rsplit("/", n=1).str[-1]
-inv["partie"] = inv.chemin.str.extract(r"part(\d)")[0]
+inv["partie"] = inv.chemin.str.extract(r"(?i)part[_ ]?(\d)")[0]
 inv["style"] = inv.fichier.str.extract(r"^(neut|emph|expr)_")[0]
 inv["type"] = inv.fichier.str.extract(r"^(?:neut|emph|expr)_(parl|book|siwis|sus|chap)")[0]
 print(inv.groupby(["partie", "style", "type"], dropna=False).size())
@@ -241,7 +245,14 @@ for k, v in official.items():
 '''),
     md("## 2. Extraction du style neutre (parties 1 à 3) et contrôle des formats"),
     code(r'''
-neutral = inv[(inv["style"] == "neut") & (inv["partie"].isin(["1", "2", "3"]))]
+neutral = inv[(inv["style"] == "neut") & (inv["type"] != "chap")]
+if inv["partie"].notna().any():
+    neutral = neutral[neutral["partie"].isin(["1", "2", "3"])]   # partie 5 = autre locuteur (README)
+else:
+    print("⚠️ Parties non détectées dans les chemins : vérifier à la main qu'aucun fichier de la partie 5 "
+          "(autre locuteur) n'est inclus avant de continuer.")
+assert len(neutral) > 0, "Sous-ensemble neutre vide : adapter les filtres à l'arborescence affichée ci-dessus"
+print(len(neutral), "fichiers neutres retenus")
 SRC = LOCAL / "siwis_neut"
 for n in neutral.chemin:
     z.extract(n, SRC)
@@ -253,9 +264,13 @@ print(f"Durée neutre : {neutral.duree_s.sum() / 3600:.2f} h (estimation officie
 '''),
     code(r'''
 # Texte associé (encodage à vérifier : UTF-8 puis Latin-1)
+# Les .txt sont retrouvés par NOM de fichier (le chemin exact du dossier texte n'est pas supposé)
+txt_by_stem = {Path(n).stem: n for n in names if n.endswith(".txt") and "/lists/" not in n}
+missing = [p for p in neutral.chemin if Path(p).stem not in txt_by_stem]
+print(f"{len(missing)} wav sans texte associé (exclus)", missing[:3])
+neutral = neutral[[Path(p).stem in txt_by_stem for p in neutral.chemin]]
 def read_text(wav_path):
-    txt = wav_path.replace("/wavs/", "/text/").replace(".wav", ".txt")
-    raw = z.read(txt)
+    raw = z.read(txt_by_stem[Path(wav_path).stem])
     for enc in ("utf-8", "latin-1"):
         try:
             return raw.decode(enc).strip(), enc

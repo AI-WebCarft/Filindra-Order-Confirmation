@@ -1,0 +1,24 @@
+# Configuration par défaut d'AI Voice Secretary.
+# Chaque modèle est désigné par son nom dans le registre (src/voice_secretary/registry.py).
+
+project:
+  language: fr          # français uniquement
+  seed: 42              # graine unique pour tous les tirages (§5.1)
+
+models:
+  stt: whisper-base     # options : whisper-base, whisper-small, stt-scratch
+  nlu: qwen2.5-0.5b     # options : qwen2.5-0.5b, nlu-scratch
+  tts: mms-tts-fra      # options : mms-tts-fra, tts-scratch
+
+audio:
+  stt_sample_rate: 16000   # entrée des modèles STT
+  max_input_seconds: 30    # durée maximale d'un message vocal
+
+paths:
+  data_dir: data
+  models_dir: models
+  logs_dir: logs
+  orders_db: data/orders/orders.sqlite   # générée à l'étape 1 (non versionnée)
+
+logging:
+  session_log_name: "session_{session_id}.jsonl"

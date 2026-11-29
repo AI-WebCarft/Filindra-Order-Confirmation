@@ -1,0 +1,41 @@
+# Environnement Python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Secrets (jetons Hugging Face, clés API MDC…) — jamais dans le dépôt
+.env
+*.env
+secrets/
+
+# Données volumineuses (traitées sur Colab, jamais versionnées — §4.1)
+data/raw/
+data/processed/
+data/cache/
+*.parquet
+*.tar.gz
+*.zip
+
+# Modèles et checkpoints (Drive / Hugging Face Hub — §4.5)
+models/*
+!models/.gitkeep
+*.ckpt
+*.pt
+*.pth
+*.safetensors
+*.bin
+
+# Journaux d'exécution et base de démonstration générée
+logs/*
+!logs/.gitkeep
+*.sqlite
+*.db
+
+# Système / éditeurs
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

@@ -1,0 +1,10 @@
+# Dépendances du projet, versions figées (Python 3.11 / 3.12).
+# Étape 0 – socle
+numpy==2.5.5
+PyYAML==6.0.4
+pytest==9.2.0
+
+# Ajoutées aux étapes suivantes (non installées pour l'instant) :
+# étape 2 : torch, transformers
+# étape 3 : librosa, torchaudio, gradio, soundfile
+# étapes 6-9 : datasets, huggingface_hub, jiwer, scikit-learn, matplotlib, pandas

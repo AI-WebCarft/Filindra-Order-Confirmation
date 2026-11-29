@@ -4,8 +4,10 @@
 
 ## Journal des modifications
 
-### Ajustement pendant l'étape 1 (29/11/2026)
-- §2.4 : ajout du slot `article` à la liste fermée. Il est nécessaire au contrôle 4 du §2.3 (« article présent dans la commande ») quand une commande contient plusieurs articles.
+### Ajustements pendant le développement (29/11/2026)
+- Étape 1 – §2.4 : ajout du slot `article` à la liste fermée. Il est nécessaire au contrôle 4 du §2.3 (« article présent dans la commande ») quand une commande contient plusieurs articles.
+- Étape 5 – §4.2 b : dans les fichiers Parquet de Hugging Face, `chapter_id` est l'identifiant de **livre** (`BOOK ID` de `metainfo.txt`). L'unité de sélection est donc (locuteur, livre). Les candidats représentent ≈ 171 h selon `metainfo.txt`. Le plafond exact est appliqué locuteur par locuteur, avec un tampon d'un seul locuteur à la fois. Résultat estimé inchangé : ≈ 48,3 h, 142 locuteurs (plafond 45 min). Logique testée : `src/voice_secretary/data_prep/mls_selection.py`.
+- Étape 5 – §4.5 : en plan B, l'audio MLS est conservé en Opus d'origine (≈ 0,8 Go estimés, dans l'enveloppe STT de 3,5 Go).
 
 ### v4 → v5
 Seules les sections données ci-dessous ont changé. L'architecture (Partie 2, hors stockage) et le plan en 10 étapes sont inchangés.

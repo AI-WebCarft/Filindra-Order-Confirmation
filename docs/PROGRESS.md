@@ -7,9 +7,9 @@ Référence : [architecture v5](01_analyse_et_architecture.md). Mis à jour à l
 | # | Étape | État | Tests | Commit |
 |---|---|---|---|---|
 | 0 | Socle (venv 3.12, interfaces, registre, config, journal JSONL) | ✅ terminé | 29 OK | `e0411bd` |
-| 1 | Gestion des commandes + règles de sécurité (§2.3) | ✅ terminé | 94 OK (dont 24 tests de sécurité) | *(ce commit)* |
-| 2 | Dialogue + Qwen2.5-0.5B (texte) | ⏳ en cours | – | – |
-| 3 | Whisper-base + MMS-TTS + Gradio v1 | à faire | – | – |
+| 1 | Gestion des commandes + règles de sécurité (§2.3) | ✅ terminé | 94 OK (dont 24 tests de sécurité) | `12bf301` |
+| 2 | Dialogue + Qwen2.5-0.5B (texte) | ✅ terminé | 117 OK + 4 tests lents Qwen OK | *(ce commit)* |
+| 3 | Whisper-base + MMS-TTS + Gradio v1 | ⏳ en cours | – | – |
 | 4 | Journal / visualiseur | à faire | – | – |
 | 5 | Jeux de données | à faire (partie Colab soumise à approbation) | – | – |
 | 6 | NLU from scratch | à faire | – | – |
@@ -23,6 +23,18 @@ Référence : [architecture v5](01_analyse_et_architecture.md). Mis à jour à l
 - `dialogue/policy.py` : les 6 contrôles du §2.3. Le modèle propose ; Python vérifie l'identité, le statut, le changement et la confirmation explicite, puis délivre l'approbation exigée par `OrderStore.apply`.
 - Tests de sécurité obligatoires : modification sans identité, commande d'un autre client, commande expédiée, « oui » sans action en attente, injection de requête, verrouillage après 3 échecs, slots invalides, défense en profondeur du stockage. Résultat : **0 écriture non autorisée**.
 - Écart documenté : ajout du slot `article` (§2.4).
+
+## Détail de l'étape 2
+- `nlu/schema.py` : extraction et validation strictes du JSON produit par le modèle. Intention hors liste → rejet. Slot hors liste → ignoré. Valeurs d'identité absentes du message du client → retirées (anti-hallucination).
+- `nlu/qwen_nlu.py` : Qwen2.5-0.5B-Instruct sur CPU, décodage glouton, 14 exemples few-shot (`data/nlu/fewshot_qwen.jsonl`), **cache du préfixe fixe** (latence divisée par 2 à 4).
+- `dialogue/manager.py` : texte → modèle → politique → réponse. Modes « templates » (configs A1/B) et « generative » (config A2, retour au gabarit en cas d'échec). Journal JSONL complet.
+- `dialogue/templates.py` : une réponse française pour chaque type de décision. `app/chat_cli.py` : conversation au clavier ou rejouée depuis un fichier.
+- Essai réel (`evaluation/scenarios/annulation_reference.txt`, CPU i7-7600U) : scénario §2.5 complet réussi, injection refusée, **3 à 10 s par tour**.
+- Faiblesses réelles de Qwen-0.5B observées et corrigées côté validation (sans affaiblir la sécurité) : numéro non numérique inventé, valeurs recopiées de la phrase précédente sur « oui je confirme », slot hors liste.
+- ⚠️ Règle pour l'étape 5 : les 14 phrases de `fewshot_qwen.jsonl` sont des exemples d'**entraînement**. Elles ne doivent apparaître dans aucun jeu de test.
+
+## Matériel de développement
+- PC : Intel i7-7600U (2 cœurs), 8 Go de RAM, pas de GPU NVIDIA, **≈ 5,5 Go libres sur C:**. Les modèles pré-entraînés tournent sur CPU. Tous les datasets et entraînements passent par Colab.
 
 ## Seuils d'approbation et blocages
 | Sujet | Statut | Ce qu'il faut de votre part |

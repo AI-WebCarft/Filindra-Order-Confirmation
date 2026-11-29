@@ -1,0 +1,12 @@
+# Fins de ligne normalisées (LF dans le dépôt)
+* text=auto eol=lf
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+
+# Fichiers binaires
+*.wav binary
+*.flac binary
+*.opus binary
+*.mp3 binary
+*.png binary
+*.pdf binary

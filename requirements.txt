@@ -4,7 +4,12 @@ numpy==2.5.5
 PyYAML==6.0.4
 pytest==9.2.0
 
+# Étape 2 – dialogue + Qwen2.5-0.5B
+# PyTorch version CPU (pas de GPU sur le PC de développement) :
+#   pip install torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu
+torch==2.15.0
+transformers==5.24.1
+
 # Ajoutées aux étapes suivantes (non installées pour l'instant) :
-# étape 2 : torch, transformers
 # étape 3 : librosa, torchaudio, gradio, soundfile
 # étapes 6-9 : datasets, huggingface_hub, jiwer, scikit-learn, matplotlib, pandas

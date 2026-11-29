@@ -10,8 +10,8 @@ Référence : [architecture v5](01_analyse_et_architecture.md). Mis à jour à l
 | 1 | Gestion des commandes + règles de sécurité (§2.3) | ✅ terminé | 94 OK (dont 24 tests de sécurité) | `12bf301` |
 | 2 | Dialogue + Qwen2.5-0.5B (texte) | ✅ terminé | 117 OK + 4 tests lents Qwen OK | `1711e6b` |
 | 3 | Whisper-base + MMS-TTS + Gradio v1 | ✅ terminé | 139 OK + essais réels (chaîne vocale, navigateur) | `18671e5` |
-| 4 | Journal / visualiseur | ✅ terminé | 144 OK + vérification dans le navigateur | *(ce commit)* |
-| 5 | Jeux de données | ⏳ en cours (partie Colab soumise à approbation) | – | – |
+| 4 | Journal / visualiseur | ✅ terminé | 144 OK + vérification dans le navigateur | `a9ac92b` |
+| 5 | Jeux de données | 🟡 partie locale terminée ; **téléchargements Colab en attente d'approbation** | 2215 OK (corpus, nombres, sélection MLS) | *(ce commit)* |
 | 6 | NLU from scratch | à faire | – | – |
 | 7 | STT from scratch | à faire (entraînement GPU soumis à approbation) | – | – |
 | 8 | TTS from scratch | **bloqué** : date limite non fixée | – | – |
@@ -50,6 +50,20 @@ Référence : [architecture v5](01_analyse_et_architecture.md). Mis à jour à l
 - `log_viewer.py` : relecture des journaux JSONL par tour (STT brut et normalisé, proposition du modèle, décision Python, écriture, réponse, latences), résumé (intentions, décisions, sorties invalides, actions, latences moyennes) et tableau des tours. Les latences aberrantes (> 600 s, ex. mise en veille du PC) sont exclues des moyennes et comptées à part.
 - Onglet « Journal » de l'interface : choix de la session, détails « le modèle propose / Python décide », événements bruts, rafraîchissement automatique facultatif. Lecture seule.
 - Bogues réels corrigés grâce aux tests : le message d'accueil n'était pas journalisé ; les événements STT étaient rattachés au tour précédent. Les journaux écrits avant ce commit gardent ce décalage.
+
+## Détail de l'étape 5
+Réalisé sans aucun téléchargement de données audio :
+- **Nombres français** (`text/numbers.py`) : chiffres ↔ lettres de 0 à 999 999, testés sur un aller-retour complet. Ils servent au corpus, à la normalisation équitable du WER (§5.2) et au NLU scratch.
+- **Corpus NLU** : 241 gabarits (`data/nlu/templates_fr.yaml`) → **7 985 train / 296 val / 256 test_synth**, graine 42, découpage par gabarit, valeurs réservées au test, variations « style STT » (minuscules, nombres en lettres, hésitations), BIO cohérent, manifest avec SHA-256. Guide d'annotation et protocole `test_humain` dans `data/nlu/README.md`.
+- **MLS plan B** : sélection sur métadonnées (`tools/mls_select_plan_b.py`) → 142 locuteurs (80 F / 62 M), 190 unités, ≈ 48,3 h estimées après plafond de 45 min. Logique d'application exacte du plafond testée (`data_prep/mls_selection.py`) et recopiée à l'identique dans le notebook.
+- **Notebooks Colab** prêts (non exécutés) : `notebooks/03_stt_data_prep.ipynb` (FLEURS + MLS plan B + test Opus) et `05_tts_data_prep.ipynb` (SIWIS : inventaire du ZIP, style neutre, contrôle des formats, 22,05 kHz). Générés par `tools/make_notebooks.py`.
+- **Enregistrements de l'équipe** : `app/record_eval.py` (code pseudonyme, consentement obligatoire, WAV 16 kHz) + `docs/consentement_enregistrement.md`. Les WAV sont exclus de Git par défaut.
+
+Reste à faire (votre intervention) :
+1. **Approbation des téléchargements** et compte Google dédié (15 Go libres), puis exécution des notebooks 03 et 05 sur Colab (≈ 20 Go transférés pour le STT, 2,67 Go pour SIWIS).
+2. Porte de décision Common Voice (§4.2 b) : compte MDC et lecture des conditions. Sans cela → plan B (déjà prêt).
+3. Rédaction de `test_humain.jsonl` (~300 phrases) par des membres qui n'ont pas lu les gabarits.
+4. Enregistrements de l'équipe (≥ 4 voix, consentement signé).
 
 ## Matériel de développement
 - PC : Intel i7-7600U (2 cœurs), 8 Go de RAM, pas de GPU NVIDIA, **≈ 5 Go libres sur C:**. Les modèles pré-entraînés tournent sur CPU. Tous les datasets et entraînements passent par Colab.

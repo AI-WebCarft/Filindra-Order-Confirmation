@@ -1,0 +1,3 @@
+{"id": "humain_00000", "text": "allô oui je vous appelle parce que je veux plus de ma commande", "intent": "annuler_commande", "slots": [], "template_id": null, "source": "humain", "split": "test_humain"}
+{"id": "humain_00001", "text": "c'est la 7731 au nom de Durand", "intent": "fournir_identite", "slots": [{"type": "numero_commande", "value": "7731", "start": 9, "end": 13, "text": "7731"}, {"type": "nom", "value": "Durand", "start": 24, "end": 30, "text": "Durand"}], "template_id": null, "source": "humain", "split": "test_humain"}
+{"id": "humain_00002", "text": "ouais vas-y fais-le", "intent": "affirmer", "slots": [], "template_id": null, "source": "humain", "split": "test_humain"}

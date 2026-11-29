@@ -1,0 +1,20 @@
+{
+  "seed": 42,
+  "plafond_minutes_par_locuteur": 45.0,
+  "depot": "facebook/multilingual_librispeech",
+  "revision": "2e83e61823b4c47dcbcb1980bb88601274127609",
+  "config": "french",
+  "split": "train",
+  "metainfo_sha256": "1bb34041836b9fbc695efb8beb72a1865ae7781331adb2181e34d1734ade821b",
+  "unite_de_selection": "(speaker_id, chapter_id) – chapter_id = BOOK ID de metainfo.txt",
+  "script": "tools/mls_select_plan_b.py",
+  "regle_plafond": "unités mélangées (graine 42) prises jusqu'à atteindre le plafond, unité de bord incluse ; plafond appliqué ensuite EXACTEMENT sur les audio_duration réelles (notebook 03)",
+  "locuteurs": 142,
+  "locuteurs_par_genre": {
+    "F": 80,
+    "M": 62
+  },
+  "unites_retenues": 190,
+  "minutes_metainfo_candidates": 10247.8,
+  "heures_estimees_apres_plafond": 48.3
+}

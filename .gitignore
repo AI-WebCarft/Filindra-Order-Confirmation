@@ -39,3 +39,8 @@ logs/*
 Thumbs.db
 .vscode/
 .idea/
+
+# Enregistrements vocaux de l'équipe : données personnelles, exclues par défaut.
+# Ne les versionner qu'avec l'accord écrit de chaque personne (docs/consentement_enregistrement.md).
+data/audio_eval/**/*.wav
+data/cache/

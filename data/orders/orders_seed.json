@@ -1,0 +1,1372 @@
+{
+  "_meta": {
+    "description": "Données FICTIVES pour AI Voice Secretary (aucune personne réelle).",
+    "seed": 42,
+    "generator": "tools/generate_orders_seed.py",
+    "delivery_slots": [
+      "matin",
+      "apres-midi",
+      "soiree"
+    ]
+  },
+  "customers": [
+    {
+      "customer_id": "C001",
+      "first_name": "Sara",
+      "last_name": "Benali",
+      "postal_code": "20250",
+      "city": "Casablanca"
+    },
+    {
+      "customer_id": "C002",
+      "first_name": "Youssef",
+      "last_name": "El Amrani",
+      "postal_code": "10000",
+      "city": "Rabat"
+    },
+    {
+      "customer_id": "C003",
+      "first_name": "Camille",
+      "last_name": "Martin",
+      "postal_code": "40000",
+      "city": "Marrakech"
+    },
+    {
+      "customer_id": "C004",
+      "first_name": "Mehdi",
+      "last_name": "Haddad",
+      "postal_code": "75011",
+      "city": "Paris"
+    },
+    {
+      "customer_id": "C005",
+      "first_name": "Léa",
+      "last_name": "Dubois",
+      "postal_code": "69003",
+      "city": "Lyon"
+    },
+    {
+      "customer_id": "C006",
+      "first_name": "Karim",
+      "last_name": "Alaoui",
+      "postal_code": "13001",
+      "city": "Marseille"
+    },
+    {
+      "customer_id": "C007",
+      "first_name": "Inès",
+      "last_name": "Moreau",
+      "postal_code": "31000",
+      "city": "Toulouse"
+    },
+    {
+      "customer_id": "C008",
+      "first_name": "Thomas",
+      "last_name": "Laurent",
+      "postal_code": "90000",
+      "city": "Tanger"
+    },
+    {
+      "customer_id": "C009",
+      "first_name": "Nadia",
+      "last_name": "Bennani",
+      "postal_code": "30000",
+      "city": "Fès"
+    },
+    {
+      "customer_id": "C010",
+      "first_name": "Hugo",
+      "last_name": "Girard",
+      "postal_code": "33000",
+      "city": "Bordeaux"
+    },
+    {
+      "customer_id": "C011",
+      "first_name": "Amina",
+      "last_name": "Chraibi",
+      "postal_code": "59000",
+      "city": "Lille"
+    },
+    {
+      "customer_id": "C012",
+      "first_name": "Lucas",
+      "last_name": "Lefèvre",
+      "postal_code": "44000",
+      "city": "Nantes"
+    },
+    {
+      "customer_id": "C013",
+      "first_name": "Fatima",
+      "last_name": "Tazi",
+      "postal_code": "20250",
+      "city": "Casablanca"
+    },
+    {
+      "customer_id": "C014",
+      "first_name": "Julien",
+      "last_name": "Roux",
+      "postal_code": "10000",
+      "city": "Rabat"
+    },
+    {
+      "customer_id": "C015",
+      "first_name": "Salma",
+      "last_name": "Idrissi",
+      "postal_code": "40000",
+      "city": "Marrakech"
+    },
+    {
+      "customer_id": "C016",
+      "first_name": "Antoine",
+      "last_name": "Fournier",
+      "postal_code": "75011",
+      "city": "Paris"
+    },
+    {
+      "customer_id": "C017",
+      "first_name": "Rania",
+      "last_name": "Berrada",
+      "postal_code": "69003",
+      "city": "Lyon"
+    },
+    {
+      "customer_id": "C018",
+      "first_name": "Mathis",
+      "last_name": "Mercier",
+      "postal_code": "13001",
+      "city": "Marseille"
+    },
+    {
+      "customer_id": "C019",
+      "first_name": "Chloé",
+      "last_name": "Lambert",
+      "postal_code": "31000",
+      "city": "Toulouse"
+    },
+    {
+      "customer_id": "C020",
+      "first_name": "Omar",
+      "last_name": "Ziani",
+      "postal_code": "90000",
+      "city": "Tanger"
+    },
+    {
+      "customer_id": "C021",
+      "first_name": "Manon",
+      "last_name": "Bonnet",
+      "postal_code": "30000",
+      "city": "Fès"
+    },
+    {
+      "customer_id": "C022",
+      "first_name": "Ayoub",
+      "last_name": "Fassi",
+      "postal_code": "33000",
+      "city": "Bordeaux"
+    },
+    {
+      "customer_id": "C023",
+      "first_name": "Élodie",
+      "last_name": "Faure",
+      "postal_code": "59000",
+      "city": "Lille"
+    },
+    {
+      "customer_id": "C024",
+      "first_name": "Hamza",
+      "last_name": "Kettani",
+      "postal_code": "44000",
+      "city": "Nantes"
+    },
+    {
+      "customer_id": "C025",
+      "first_name": "Sophie",
+      "last_name": "André",
+      "postal_code": "20250",
+      "city": "Casablanca"
+    },
+    {
+      "customer_id": "C026",
+      "first_name": "Bilal",
+      "last_name": "Saidi",
+      "postal_code": "10000",
+      "city": "Rabat"
+    },
+    {
+      "customer_id": "C027",
+      "first_name": "Clara",
+      "last_name": "Blanc",
+      "postal_code": "40000",
+      "city": "Marrakech"
+    },
+    {
+      "customer_id": "C028",
+      "first_name": "Anass",
+      "last_name": "Lahlou",
+      "postal_code": "75011",
+      "city": "Paris"
+    },
+    {
+      "customer_id": "C029",
+      "first_name": "Zineb",
+      "last_name": "Guerin",
+      "postal_code": "69003",
+      "city": "Lyon"
+    },
+    {
+      "customer_id": "C030",
+      "first_name": "Nicolas",
+      "last_name": "Ouazzani",
+      "postal_code": "13001",
+      "city": "Marseille"
+    }
+  ],
+  "orders": [
+    {
+      "order_id": 1001,
+      "customer_id": "C001",
+      "status": "expediee",
+      "created_at": "2026-11-06",
+      "delivery_address": "25 avenue Hassan II, 20250 Casablanca",
+      "delivery_slot": "matin",
+      "items": [
+        {
+          "item_no": 1,
+          "product": "Gourde isotherme",
+          "unit_price_cents": 1890,
+          "quantity": 1
+        },
+        {
+          "item_no": 2,
+          "product": "Tapis de souris",
+          "unit_price_cents": 1290,
+          "quantity": 1
+        },
+        {
+          "item_no": 3,
+          "product": "Montre connectée",
+          "unit_price_cents": 12900,
+          "quantity": 1
+        }
+      ]
+    },
+    {
+      "order_id": 1002,
+      "customer_id": "C002",
+      "status": "confirmee",
+      "created_at": "2026-10-07",
+      "delivery_address": "49 avenue Mohammed V, 10000 Rabat",
+      "delivery_slot": "apres-midi",
+      "items": [
+        {
+          "item_no": 1,
+          "product": "Tapis de souris",
+          "unit_price_cents": 1290,
+          "quantity": 1
+        }
+      ]
+    },
+    {
+      "order_id": 1003,
+      "customer_id": "C003",
+      "status": "annulee",
+      "created_at": "2026-10-23",
+      "delivery_address": "27 avenue Mohammed V, 40000 Marrakech",
+      "delivery_slot": "soiree",
+      "items": [
+        {
+          "item_no": 1,
+          "product": "Montre connectée",
+          "unit_price_cents": 12900,
+          "quantity": 1
+        }
+      ]
+    },
+    {
+      "order_id": 1004,
+      "customer_id": "C004",
+      "status": "en_attente",
+      "created_at": "2026-11-04",
+      "delivery_address": "94 rue de la Paix, 75011 Paris",
+      "delivery_slot": "matin",
+      "items": [
+        {
+          "item_no": 1,
+          "product": "Coque de téléphone",
+          "unit_price_cents": 1490,
+          "quantity": 2
+        },
+        {
+          "item_no": 2,
+          "product": "Clavier mécanique",
+          "unit_price_cents": 8990,
+          "quantity": 2
+        }
+      ]
+    },
+    {
+      "order_id": 1005,
+      "customer_id": "C005",
+      "status": "en_attente",
+      "created_at": "2026-11-10",
+      "delivery_address": "89 boulevard Zerktouni, 69003 Lyon",
+      "delivery_slot": "matin",
+      "items": [
+        {
+          "item_no": 1,
+          "product": "Webcam HD",
+          "unit_price_cents": 4990,
+          "quantity": 1
+        }
+      ]
+    },
+    {
+      "order_id": 1006,
+      "customer_id": "C006",
+      "status": "confirmee",
+      "created_at": "2026-11-22",
+      "delivery_address": "5 rue Victor Hugo, 13001 Marseille",
+      "delivery_slot": "apres-midi",
+      "items": [
+        {
+          "item_no": 1,
+          "product": "Chargeur USB-C",
+          "unit_price_cents": 1990,
+          "quantity": 1
+        }
+      ]
+    },
+    {
+      "order_id": 1007,
+      "customer_id": "C007",
+      "status": "annulee",
+      "created_at": "2026-11-06",
+      "delivery_address": "113 rue Victor Hugo, 31000 Toulouse",
+      "delivery_slot": "matin",
+      "items": [
+        {
+          "item_no": 1,
+          "product": "Chargeur USB-C",
+          "unit_price_cents": 1990,
+          "quantity": 2
+        }
+      ]
+    },
+    {
+      "order_id": 1008,
+      "customer_id": "C008",
+      "status": "annulee",
+      "created_at": "2026-10-30",
+      "delivery_address": "19 avenue Mohammed V, 90000 Tanger",
+      "delivery_slot": "matin",
+      "items": [
+        {
+          "item_no": 1,
+          "product": "Webcam HD",
+          "unit_price_cents": 4990,
+          "quantity": 1
+        },
+        {
+          "item_no": 2,
+          "product": "Coque de téléphone",
+          "unit_price_cents": 1490,
+          "quantity": 1
+        }
+      ]
+    },
+    {
+      "order_id": 1009,
+      "customer_id": "C009",
+      "status": "expediee",
+      "created_at": "2026-10-26",
+      "delivery_address": "47 rue de la Paix, 30000 Fès",
+      "delivery_slot": "matin",
+      "items": [
+        {
+          "item_no": 1,
+          "product": "Gourde isotherme",
+          "unit_price_cents": 1890,
+          "quantity": 2
+        },
+        {
+          "item_no": 2,
+          "product": "Câble HDMI",
+          "unit_price_cents": 990,
+          "quantity": 1
+        },
+        {
+          "item_no": 3,
+          "product": "Webcam HD",
+          "unit_price_cents": 4990,
+          "quantity": 1
+        }
+      ]
+    },
+    {
+      "order_id": 1010,
+      "customer_id": "C010",
+      "status": "confirmee",
+      "created_at": "2026-11-10",
+      "delivery_address": "21 impasse des Roses, 33000 Bordeaux",
+      "delivery_slot": "soiree",
+      "items": [
+        {
+          "item_no": 1,
+          "product": "Clavier mécanique",
+          "unit_price_cents": 8990,
+          "quantity": 1
+        }
+      ]
+    },
+    {
+      "order_id": 1011,
+      "customer_id": "C011",
+      "status": "en_attente",
+      "created_at": "2026-10-30",
+      "delivery_address": "68 avenue Mohammed V, 59000 Lille",
+      "delivery_slot": "soiree",
+      "items": [
+        {
+          "item_no": 1,
+          "product": "Câble HDMI",
+          "unit_price_cents": 990,
+          "quantity": 1
+        },
+        {
+          "item_no": 2,
+          "product": "Gourde isotherme",
+          "unit_price_cents": 1890,
+          "quantity": 1
+        }
+      ]
+    },
+    {
+      "order_id": 1012,
+      "customer_id": "C012",
+      "status": "expediee",
+      "created_at": "2026-10-18",
+      "delivery_address": "99 rue Victor Hugo, 44000 Nantes",
+      "delivery_slot": "matin",
+      "items": [
+        {
+          "item_no": 1,
+          "product": "Webcam HD",
+          "unit_price_cents": 4990,
+          "quantity": 1
+        },
+        {
+          "item_no": 2,
+          "product": "Sac à dos",
+          "unit_price_cents": 5990,
+          "quantity": 2
+        },
+        {
+          "item_no": 3,
+          "product": "Batterie externe",
+          "unit_price_cents": 2990,
+          "quantity": 1
+        }
+      ]
+    },
+    {
+      "order_id": 1013,
+      "customer_id": "C013",
+      "status": "expediee",
+      "created_at": "2026-11-16",
+      "delivery_address": "34 boulevard Zerktouni, 20250 Casablanca",
+      "delivery_slot": "matin",
+      "items": [
+        {
+          "item_no": 1,
+          "product": "Casque audio",
+          "unit_price_cents": 7900,
+          "quantity": 1
+        },
+        {
+          "item_no": 2,
+          "product": "Écouteurs sans fil",
+          "unit_price_cents": 6990,
+          "quantity": 1
+        }
+      ]
+    },
+    {
+      "order_id": 1014,
+      "customer_id": "C014",
+      "status": "livree",
+      "created_at": "2026-10-10",
+      "delivery_address": "48 boulevard Voltaire, 10000 Rabat",
+      "delivery_slot": "soiree",
+      "items": [
+        {
+          "item_no": 1,
+          "product": "Sac à dos",
+          "unit_price_cents": 5990,
+          "quantity": 1
+        },
+        {
+          "item_no": 2,
+          "product": "Gourde isotherme",
+          "unit_price_cents": 1890,
+          "quantity": 1
+        },
+        {
+          "item_no": 3,
+          "product": "Chargeur USB-C",
+          "unit_price_cents": 1990,
+          "quantity": 2
+        }
+      ]
+    },
+    {
+      "order_id": 1015,
+      "customer_id": "C015",
+      "status": "expediee",
+      "created_at": "2026-10-24",
+      "delivery_address": "113 avenue Mohammed V, 40000 Marrakech",
+      "delivery_slot": "matin",
+      "items": [
+        {
+          "item_no": 1,
+          "product": "Souris sans fil",
+          "unit_price_cents": 2490,
+          "quantity": 1
+        }
+      ]
+    },
+    {
+      "order_id": 1016,
+      "customer_id": "C016",
+      "status": "livree",
+      "created_at": "2026-11-06",
+      "delivery_address": "11 avenue Hassan II, 75011 Paris",
+      "delivery_slot": "soiree",
+      "items": [
+        {
+          "item_no": 1,
+          "product": "Webcam HD",
+          "unit_price_cents": 4990,
+          "quantity": 2
+        }
+      ]
+    },
+    {
+      "order_id": 1017,
+      "customer_id": "C017",
+      "status": "en_attente",
+      "created_at": "2026-11-04",
+      "delivery_address": "99 boulevard Voltaire, 69003 Lyon",
+      "delivery_slot": "matin",
+      "items": [
+        {
+          "item_no": 1,
+          "product": "Batterie externe",
+          "unit_price_cents": 2990,
+          "quantity": 2
+        }
+      ]
+    },
+    {
+      "order_id": 1018,
+      "customer_id": "C018",
+      "status": "confirmee",
+      "created_at": "2026-11-03",
+      "delivery_address": "112 rue Pasteur, 13001 Marseille",
+      "delivery_slot": "apres-midi",
+      "items": [
+        {
+          "item_no": 1,
+          "product": "Clavier mécanique",
+          "unit_price_cents": 8990,
+          "quantity": 1
+        },
+        {
+          "item_no": 2,
+          "product": "Enceinte Bluetooth",
+          "unit_price_cents": 4590,
+          "quantity": 1
+        }
+      ]
+    },
+    {
+      "order_id": 1019,
+      "customer_id": "C019",
+      "status": "livree",
+      "created_at": "2026-11-11",
+      "delivery_address": "48 rue du Commerce, 31000 Toulouse",
+      "delivery_slot": "soiree",
+      "items": [
+        {
+          "item_no": 1,
+          "product": "Enceinte Bluetooth",
+          "unit_price_cents": 4590,
+          "quantity": 2
+        },
+        {
+          "item_no": 2,
+          "product": "Câble HDMI",
+          "unit_price_cents": 990,
+          "quantity": 1
+        },
+        {
+          "item_no": 3,
+          "product": "Coque de téléphone",
+          "unit_price_cents": 1490,
+          "quantity": 1
+        }
+      ]
+    },
+    {
+      "order_id": 1020,
+      "customer_id": "C020",
+      "status": "en_attente",
+      "created_at": "2026-10-22",
+      "delivery_address": "3 rue Pasteur, 90000 Tanger",
+      "delivery_slot": "soiree",
+      "items": [
+        {
+          "item_no": 1,
+          "product": "Souris sans fil",
+          "unit_price_cents": 2490,
+          "quantity": 1
+        }
+      ]
+    },
+    {
+      "order_id": 1021,
+      "customer_id": "C021",
+      "status": "confirmee",
+      "created_at": "2026-10-05",
+      "delivery_address": "91 rue des Lilas, 30000 Fès",
+      "delivery_slot": "matin",
+      "items": [
+        {
+          "item_no": 1,
+          "product": "Chargeur USB-C",
+          "unit_price_cents": 1990,
+          "quantity": 1
+        },
+        {
+          "item_no": 2,
+          "product": "Casque audio",
+          "unit_price_cents": 7900,
+          "quantity": 1
+        }
+      ]
+    },
+    {
+      "order_id": 1022,
+      "customer_id": "C022",
+      "status": "en_attente",
+      "created_at": "2026-11-02",
+      "delivery_address": "31 avenue Mohammed V, 33000 Bordeaux",
+      "delivery_slot": "soiree",
+      "items": [
+        {
+          "item_no": 1,
+          "product": "Souris sans fil",
+          "unit_price_cents": 2490,
+          "quantity": 2
+        }
+      ]
+    },
+    {
+      "order_id": 1023,
+      "customer_id": "C023",
+      "status": "annulee",
+      "created_at": "2026-10-09",
+      "delivery_address": "93 rue Pasteur, 59000 Lille",
+      "delivery_slot": "soiree",
+      "items": [
+        {
+          "item_no": 1,
+          "product": "Sac à dos",
+          "unit_price_cents": 5990,
+          "quantity": 2
+        }
+      ]
+    },
+    {
+      "order_id": 1024,
+      "customer_id": "C024",
+      "status": "confirmee",
+      "created_at": "2026-10-31",
+      "delivery_address": "104 impasse des Roses, 44000 Nantes",
+      "delivery_slot": "matin",
+      "items": [
+        {
+          "item_no": 1,
+          "product": "Batterie externe",
+          "unit_price_cents": 2990,
+          "quantity": 1
+        }
+      ]
+    },
+    {
+      "order_id": 1025,
+      "customer_id": "C025",
+      "status": "expediee",
+      "created_at": "2026-10-28",
+      "delivery_address": "46 impasse des Roses, 20250 Casablanca",
+      "delivery_slot": "apres-midi",
+      "items": [
+        {
+          "item_no": 1,
+          "product": "Coque de téléphone",
+          "unit_price_cents": 1490,
+          "quantity": 2
+        }
+      ]
+    },
+    {
+      "order_id": 1026,
+      "customer_id": "C026",
+      "status": "confirmee",
+      "created_at": "2026-11-11",
+      "delivery_address": "13 rue des Lilas, 10000 Rabat",
+      "delivery_slot": "apres-midi",
+      "items": [
+        {
+          "item_no": 1,
+          "product": "Casque audio",
+          "unit_price_cents": 7900,
+          "quantity": 1
+        },
+        {
+          "item_no": 2,
+          "product": "Coque de téléphone",
+          "unit_price_cents": 1490,
+          "quantity": 1
+        },
+        {
+          "item_no": 3,
+          "product": "Tapis de souris",
+          "unit_price_cents": 1290,
+          "quantity": 1
+        }
+      ]
+    },
+    {
+      "order_id": 1027,
+      "customer_id": "C027",
+      "status": "en_attente",
+      "created_at": "2026-11-04",
+      "delivery_address": "58 boulevard Voltaire, 40000 Marrakech",
+      "delivery_slot": "apres-midi",
+      "items": [
+        {
+          "item_no": 1,
+          "product": "Chargeur USB-C",
+          "unit_price_cents": 1990,
+          "quantity": 1
+        }
+      ]
+    },
+    {
+      "order_id": 1028,
+      "customer_id": "C028",
+      "status": "livree",
+      "created_at": "2026-10-16",
+      "delivery_address": "112 avenue Hassan II, 75011 Paris",
+      "delivery_slot": "apres-midi",
+      "items": [
+        {
+          "item_no": 1,
+          "product": "Lampe de bureau",
+          "unit_price_cents": 3450,
+          "quantity": 1
+        }
+      ]
+    },
+    {
+      "order_id": 1029,
+      "customer_id": "C029",
+      "status": "confirmee",
+      "created_at": "2026-11-04",
+      "delivery_address": "108 rue des Lilas, 69003 Lyon",
+      "delivery_slot": "matin",
+      "items": [
+        {
+          "item_no": 1,
+          "product": "Coque de téléphone",
+          "unit_price_cents": 1490,
+          "quantity": 1
+        }
+      ]
+    },
+    {
+      "order_id": 1030,
+      "customer_id": "C030",
+      "status": "livree",
+      "created_at": "2026-11-01",
+      "delivery_address": "62 rue de la Paix, 13001 Marseille",
+      "delivery_slot": "apres-midi",
+      "items": [
+        {
+          "item_no": 1,
+          "product": "Câble HDMI",
+          "unit_price_cents": 990,
+          "quantity": 1
+        }
+      ]
+    },
+    {
+      "order_id": 1031,
+      "customer_id": "C006",
+      "status": "confirmee",
+      "created_at": "2026-10-17",
+      "delivery_address": "119 rue du Commerce, 13001 Marseille",
+      "delivery_slot": "apres-midi",
+      "items": [
+        {
+          "item_no": 1,
+          "product": "Casque audio",
+          "unit_price_cents": 7900,
+          "quantity": 2
+        },
+        {
+          "item_no": 2,
+          "product": "Câble HDMI",
+          "unit_price_cents": 990,
+          "quantity": 2
+        }
+      ]
+    },
+    {
+      "order_id": 1032,
+      "customer_id": "C005",
+      "status": "confirmee",
+      "created_at": "2026-10-14",
+      "delivery_address": "8 rue Pasteur, 69003 Lyon",
+      "delivery_slot": "soiree",
+      "items": [
+        {
+          "item_no": 1,
+          "product": "Enceinte Bluetooth",
+          "unit_price_cents": 4590,
+          "quantity": 1
+        }
+      ]
+    },
+    {
+      "order_id": 1033,
+      "customer_id": "C024",
+      "status": "expediee",
+      "created_at": "2026-10-04",
+      "delivery_address": "75 rue du Commerce, 44000 Nantes",
+      "delivery_slot": "soiree",
+      "items": [
+        {
+          "item_no": 1,
+          "product": "Casque audio",
+          "unit_price_cents": 7900,
+          "quantity": 1
+        }
+      ]
+    },
+    {
+      "order_id": 1034,
+      "customer_id": "C002",
+      "status": "confirmee",
+      "created_at": "2026-10-12",
+      "delivery_address": "9 rue Pasteur, 10000 Rabat",
+      "delivery_slot": "matin",
+      "items": [
+        {
+          "item_no": 1,
+          "product": "Souris sans fil",
+          "unit_price_cents": 2490,
+          "quantity": 1
+        },
+        {
+          "item_no": 2,
+          "product": "Tapis de souris",
+          "unit_price_cents": 1290,
+          "quantity": 2
+        }
+      ]
+    },
+    {
+      "order_id": 1035,
+      "customer_id": "C004",
+      "status": "livree",
+      "created_at": "2026-11-08",
+      "delivery_address": "6 rue Pasteur, 75011 Paris",
+      "delivery_slot": "matin",
+      "items": [
+        {
+          "item_no": 1,
+          "product": "Chargeur USB-C",
+          "unit_price_cents": 1990,
+          "quantity": 2
+        },
+        {
+          "item_no": 2,
+          "product": "Gourde isotherme",
+          "unit_price_cents": 1890,
+          "quantity": 1
+        }
+      ]
+    },
+    {
+      "order_id": 1036,
+      "customer_id": "C030",
+      "status": "en_attente",
+      "created_at": "2026-11-12",
+      "delivery_address": "92 rue Victor Hugo, 13001 Marseille",
+      "delivery_slot": "matin",
+      "items": [
+        {
+          "item_no": 1,
+          "product": "Chargeur USB-C",
+          "unit_price_cents": 1990,
+          "quantity": 1
+        }
+      ]
+    },
+    {
+      "order_id": 1037,
+      "customer_id": "C013",
+      "status": "expediee",
+      "created_at": "2026-11-11",
+      "delivery_address": "39 rue du Commerce, 20250 Casablanca",
+      "delivery_slot": "apres-midi",
+      "items": [
+        {
+          "item_no": 1,
+          "product": "Coque de téléphone",
+          "unit_price_cents": 1490,
+          "quantity": 1
+        }
+      ]
+    },
+    {
+      "order_id": 1038,
+      "customer_id": "C001",
+      "status": "livree",
+      "created_at": "2026-10-07",
+      "delivery_address": "10 boulevard Zerktouni, 20250 Casablanca",
+      "delivery_slot": "matin",
+      "items": [
+        {
+          "item_no": 1,
+          "product": "Gourde isotherme",
+          "unit_price_cents": 1890,
+          "quantity": 1
+        },
+        {
+          "item_no": 2,
+          "product": "Webcam HD",
+          "unit_price_cents": 4990,
+          "quantity": 1
+        }
+      ]
+    },
+    {
+      "order_id": 1039,
+      "customer_id": "C030",
+      "status": "expediee",
+      "created_at": "2026-10-05",
+      "delivery_address": "113 rue de la Paix, 13001 Marseille",
+      "delivery_slot": "apres-midi",
+      "items": [
+        {
+          "item_no": 1,
+          "product": "Webcam HD",
+          "unit_price_cents": 4990,
+          "quantity": 1
+        }
+      ]
+    },
+    {
+      "order_id": 1040,
+      "customer_id": "C006",
+      "status": "livree",
+      "created_at": "2026-11-15",
+      "delivery_address": "39 rue Pasteur, 13001 Marseille",
+      "delivery_slot": "soiree",
+      "items": [
+        {
+          "item_no": 1,
+          "product": "Tapis de souris",
+          "unit_price_cents": 1290,
+          "quantity": 1
+        },
+        {
+          "item_no": 2,
+          "product": "Sac à dos",
+          "unit_price_cents": 5990,
+          "quantity": 1
+        }
+      ]
+    },
+    {
+      "order_id": 1041,
+      "customer_id": "C030",
+      "status": "en_attente",
+      "created_at": "2026-10-08",
+      "delivery_address": "114 avenue Hassan II, 13001 Marseille",
+      "delivery_slot": "soiree",
+      "items": [
+        {
+          "item_no": 1,
+          "product": "Souris sans fil",
+          "unit_price_cents": 2490,
+          "quantity": 1
+        },
+        {
+          "item_no": 2,
+          "product": "Clavier mécanique",
+          "unit_price_cents": 8990,
+          "quantity": 1
+        },
+        {
+          "item_no": 3,
+          "product": "Enceinte Bluetooth",
+          "unit_price_cents": 4590,
+          "quantity": 1
+        }
+      ]
+    },
+    {
+      "order_id": 1042,
+      "customer_id": "C001",
+      "status": "en_attente",
+      "created_at": "2026-10-22",
+      "delivery_address": "12 rue des Lilas, 20250 Casablanca",
+      "delivery_slot": "soiree",
+      "items": [
+        {
+          "item_no": 1,
+          "product": "Casque audio",
+          "unit_price_cents": 7900,
+          "quantity": 1
+        }
+      ]
+    },
+    {
+      "order_id": 1043,
+      "customer_id": "C009",
+      "status": "annulee",
+      "created_at": "2026-11-10",
+      "delivery_address": "55 avenue Mohammed V, 30000 Fès",
+      "delivery_slot": "matin",
+      "items": [
+        {
+          "item_no": 1,
+          "product": "Souris sans fil",
+          "unit_price_cents": 2490,
+          "quantity": 1
+        }
+      ]
+    },
+    {
+      "order_id": 1044,
+      "customer_id": "C011",
+      "status": "en_attente",
+      "created_at": "2026-10-17",
+      "delivery_address": "21 rue du Commerce, 59000 Lille",
+      "delivery_slot": "soiree",
+      "items": [
+        {
+          "item_no": 1,
+          "product": "Coque de téléphone",
+          "unit_price_cents": 1490,
+          "quantity": 2
+        }
+      ]
+    },
+    {
+      "order_id": 1045,
+      "customer_id": "C018",
+      "status": "confirmee",
+      "created_at": "2026-10-05",
+      "delivery_address": "114 boulevard Voltaire, 13001 Marseille",
+      "delivery_slot": "soiree",
+      "items": [
+        {
+          "item_no": 1,
+          "product": "Souris sans fil",
+          "unit_price_cents": 2490,
+          "quantity": 1
+        }
+      ]
+    },
+    {
+      "order_id": 1046,
+      "customer_id": "C027",
+      "status": "expediee",
+      "created_at": "2026-11-05",
+      "delivery_address": "19 impasse des Roses, 40000 Marrakech",
+      "delivery_slot": "matin",
+      "items": [
+        {
+          "item_no": 1,
+          "product": "Gourde isotherme",
+          "unit_price_cents": 1890,
+          "quantity": 1
+        }
+      ]
+    },
+    {
+      "order_id": 1047,
+      "customer_id": "C010",
+      "status": "en_attente",
+      "created_at": "2026-11-20",
+      "delivery_address": "111 rue des Lilas, 33000 Bordeaux",
+      "delivery_slot": "apres-midi",
+      "items": [
+        {
+          "item_no": 1,
+          "product": "Webcam HD",
+          "unit_price_cents": 4990,
+          "quantity": 1
+        }
+      ]
+    },
+    {
+      "order_id": 1048,
+      "customer_id": "C022",
+      "status": "expediee",
+      "created_at": "2026-10-07",
+      "delivery_address": "46 boulevard Zerktouni, 33000 Bordeaux",
+      "delivery_slot": "apres-midi",
+      "items": [
+        {
+          "item_no": 1,
+          "product": "Coque de téléphone",
+          "unit_price_cents": 1490,
+          "quantity": 1
+        }
+      ]
+    },
+    {
+      "order_id": 1049,
+      "customer_id": "C030",
+      "status": "livree",
+      "created_at": "2026-10-11",
+      "delivery_address": "103 boulevard Voltaire, 13001 Marseille",
+      "delivery_slot": "apres-midi",
+      "items": [
+        {
+          "item_no": 1,
+          "product": "Tapis de souris",
+          "unit_price_cents": 1290,
+          "quantity": 1
+        }
+      ]
+    },
+    {
+      "order_id": 1050,
+      "customer_id": "C002",
+      "status": "en_attente",
+      "created_at": "2026-10-27",
+      "delivery_address": "103 rue de la Paix, 13001 Marseille",
+      "delivery_slot": "apres-midi",
+      "items": [
+        {
+          "item_no": 1,
+          "product": "Webcam HD",
+          "unit_price_cents": 4990,
+          "quantity": 1
+        },
+        {
+          "item_no": 2,
+          "product": "Montre connectée",
+          "unit_price_cents": 12900,
+          "quantity": 1
+        },
+        {
+          "item_no": 3,
+          "product": "Batterie externe",
+          "unit_price_cents": 2990,
+          "quantity": 2
+        }
+      ]
+    },
+    {
+      "order_id": 1051,
+      "customer_id": "C028",
+      "status": "en_attente",
+      "created_at": "2026-10-31",
+      "delivery_address": "29 rue de la Paix, 75011 Paris",
+      "delivery_slot": "apres-midi",
+      "items": [
+        {
+          "item_no": 1,
+          "product": "Tapis de souris",
+          "unit_price_cents": 1290,
+          "quantity": 1
+        }
+      ]
+    },
+    {
+      "order_id": 1052,
+      "customer_id": "C010",
+      "status": "annulee",
+      "created_at": "2026-10-02",
+      "delivery_address": "85 rue de la Paix, 33000 Bordeaux",
+      "delivery_slot": "apres-midi",
+      "items": [
+        {
+          "item_no": 1,
+          "product": "Chargeur USB-C",
+          "unit_price_cents": 1990,
+          "quantity": 1
+        }
+      ]
+    },
+    {
+      "order_id": 1053,
+      "customer_id": "C009",
+      "status": "en_attente",
+      "created_at": "2026-10-18",
+      "delivery_address": "45 boulevard Zerktouni, 30000 Fès",
+      "delivery_slot": "apres-midi",
+      "items": [
+        {
+          "item_no": 1,
+          "product": "Batterie externe",
+          "unit_price_cents": 2990,
+          "quantity": 1
+        }
+      ]
+    },
+    {
+      "order_id": 1054,
+      "customer_id": "C001",
+      "status": "en_attente",
+      "created_at": "2026-10-17",
+      "delivery_address": "23 rue Pasteur, 20250 Casablanca",
+      "delivery_slot": "apres-midi",
+      "items": [
+        {
+          "item_no": 1,
+          "product": "Webcam HD",
+          "unit_price_cents": 4990,
+          "quantity": 1
+        }
+      ]
+    },
+    {
+      "order_id": 1055,
+      "customer_id": "C004",
+      "status": "en_attente",
+      "created_at": "2026-11-16",
+      "delivery_address": "101 rue Victor Hugo, 75011 Paris",
+      "delivery_slot": "apres-midi",
+      "items": [
+        {
+          "item_no": 1,
+          "product": "Câble HDMI",
+          "unit_price_cents": 990,
+          "quantity": 1
+        },
+        {
+          "item_no": 2,
+          "product": "Montre connectée",
+          "unit_price_cents": 12900,
+          "quantity": 2
+        }
+      ]
+    },
+    {
+      "order_id": 1056,
+      "customer_id": "C029",
+      "status": "en_attente",
+      "created_at": "2026-10-03",
+      "delivery_address": "91 impasse des Roses, 69003 Lyon",
+      "delivery_slot": "matin",
+      "items": [
+        {
+          "item_no": 1,
+          "product": "Chargeur USB-C",
+          "unit_price_cents": 1990,
+          "quantity": 1
+        },
+        {
+          "item_no": 2,
+          "product": "Enceinte Bluetooth",
+          "unit_price_cents": 4590,
+          "quantity": 1
+        }
+      ]
+    },
+    {
+      "order_id": 1057,
+      "customer_id": "C014",
+      "status": "livree",
+      "created_at": "2026-10-22",
+      "delivery_address": "80 rue Victor Hugo, 10000 Rabat",
+      "delivery_slot": "soiree",
+      "items": [
+        {
+          "item_no": 1,
+          "product": "Coque de téléphone",
+          "unit_price_cents": 1490,
+          "quantity": 1
+        }
+      ]
+    },
+    {
+      "order_id": 1058,
+      "customer_id": "C024",
+      "status": "en_attente",
+      "created_at": "2026-10-20",
+      "delivery_address": "86 impasse des Roses, 44000 Nantes",
+      "delivery_slot": "apres-midi",
+      "items": [
+        {
+          "item_no": 1,
+          "product": "Sac à dos",
+          "unit_price_cents": 5990,
+          "quantity": 2
+        }
+      ]
+    },
+    {
+      "order_id": 1059,
+      "customer_id": "C023",
+      "status": "en_attente",
+      "created_at": "2026-10-09",
+      "delivery_address": "25 impasse des Roses, 59000 Lille",
+      "delivery_slot": "soiree",
+      "items": [
+        {
+          "item_no": 1,
+          "product": "Sac à dos",
+          "unit_price_cents": 5990,
+          "quantity": 2
+        }
+      ]
+    },
+    {
+      "order_id": 1060,
+      "customer_id": "C022",
+      "status": "expediee",
+      "created_at": "2026-11-06",
+      "delivery_address": "39 impasse des Roses, 33000 Bordeaux",
+      "delivery_slot": "soiree",
+      "items": [
+        {
+          "item_no": 1,
+          "product": "Webcam HD",
+          "unit_price_cents": 4990,
+          "quantity": 1
+        },
+        {
+          "item_no": 2,
+          "product": "Clavier mécanique",
+          "unit_price_cents": 8990,
+          "quantity": 1
+        },
+        {
+          "item_no": 3,
+          "product": "Gourde isotherme",
+          "unit_price_cents": 1890,
+          "quantity": 1
+        }
+      ]
+    }
+  ]
+}

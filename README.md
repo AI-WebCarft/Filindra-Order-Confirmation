@@ -10,8 +10,7 @@ L'analyse, l'architecture et le plan de développement sont dans [docs/01_analys
 
 | Étape | Contenu | État |
 |---|---|---|
-| 0 | Socle : environnement, interfaces, registre, configuration, journal JSONL | terminé (29 tests OK) |
-| 1 à 9 | Voir le plan (Partie 3 du document) | à faire |
+Suivi détaillé : [docs/PROGRESS.md](docs/PROGRESS.md).
 
 ## Installation (Python 3.11 ou 3.12)
 

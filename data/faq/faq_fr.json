@@ -1,0 +1,58 @@
+{
+  "_meta": {
+    "description": "FAQ fictive de la boutique de démonstration. Réponses lues telles quelles par l'assistant.",
+    "version": 1
+  },
+  "entries": [
+    {
+      "id": "delais_livraison",
+      "keywords": ["délai", "delai", "livraison", "livré", "livre", "quand", "combien de temps", "recevoir"],
+      "answer": "Les commandes sont expédiées sous 24 à 48 heures ouvrées, puis livrées en 2 à 4 jours ouvrés."
+    },
+    {
+      "id": "frais_livraison",
+      "keywords": ["frais", "coût", "cout", "prix de la livraison", "gratuite", "payer la livraison"],
+      "answer": "La livraison est gratuite dès 50 euros d'achat. En dessous, elle coûte 4,90 euros."
+    },
+    {
+      "id": "retours",
+      "keywords": ["retour", "retourner", "renvoyer", "échange", "echange", "rendre"],
+      "answer": "Vous pouvez retourner un article dans les 30 jours suivant la livraison, dans son emballage d'origine. Le retour est gratuit."
+    },
+    {
+      "id": "remboursement",
+      "keywords": ["rembourse", "remboursement", "rembourser", "argent"],
+      "answer": "Après une annulation ou un retour validé, le remboursement est effectué sous 5 jours ouvrés sur le moyen de paiement utilisé."
+    },
+    {
+      "id": "paiement",
+      "keywords": ["paiement", "payer", "carte", "moyen de paiement", "espèces", "especes", "livraison contre"],
+      "answer": "Nous acceptons la carte bancaire et le paiement à la livraison."
+    },
+    {
+      "id": "suivi",
+      "keywords": ["suivi", "suivre", "où est", "ou est", "colis", "transporteur"],
+      "answer": "Un lien de suivi est envoyé par SMS dès l'expédition. Je peux aussi vous donner le statut de votre commande si vous me donnez son numéro."
+    },
+    {
+      "id": "modification_conditions",
+      "keywords": ["modifier", "changer", "modification", "adresse", "créneau", "creneau"],
+      "answer": "L'adresse et le créneau de livraison peuvent être modifiés tant que la commande n'est pas expédiée. La quantité peut être modifiée tant que la commande est en attente."
+    },
+    {
+      "id": "annulation_conditions",
+      "keywords": ["annuler", "annulation", "annulé", "annule"],
+      "answer": "Une commande peut être annulée tant qu'elle n'est pas expédiée. Après l'expédition, il faut passer par un retour."
+    },
+    {
+      "id": "garantie",
+      "keywords": ["garantie", "panne", "cassé", "casse", "défectueux", "defectueux", "ne marche pas"],
+      "answer": "Tous nos produits sont garantis 2 ans. En cas de panne, un échange ou une réparation est proposé."
+    },
+    {
+      "id": "horaires",
+      "keywords": ["horaire", "ouvert", "conseiller", "humain", "joindre", "contacter", "téléphone", "telephone"],
+      "answer": "Le service client est joignable du lundi au samedi, de 9 heures à 19 heures."
+    }
+  ]
+}

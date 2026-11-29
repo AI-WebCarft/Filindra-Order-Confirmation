@@ -41,6 +41,7 @@ class SlotType(str, Enum):
     MOTIF = "motif"
     CHAMP = "champ"
     NOUVELLE_VALEUR = "nouvelle_valeur"
+    ARTICLE = "article"   # article visé par une modification de quantité (§2.3, contrôle 4)
     SUJET = "sujet"
 
 

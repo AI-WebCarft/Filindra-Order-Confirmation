@@ -1,14 +1,20 @@
 """État du dialogue partagé entre les tours.
 
-Étape 0 : structure minimale, nécessaire aux interfaces. Les règles de sécurité
-(vérification d'identité, action en attente, confirmation) arrivent aux étapes 1 et 2 (§2.3).
+Les champs de sécurité (`verified_customer_id`, `pending_action`…) ne sont modifiés que par
+la politique (dialogue/policy.py), jamais par un modèle.
 """
 
 from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass, field
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
+
+if TYPE_CHECKING:
+    from voice_secretary.nlu.base import NLUResult
+    from voice_secretary.orders.actions import OrderAction
+
+MAX_VERIFICATION_FAILURES = 3
 
 
 @dataclass
@@ -19,16 +25,36 @@ class Turn:
     text: str
 
 
+@dataclass(frozen=True)
+class PendingAction:
+    """Action reformulée au client, en attente de sa confirmation explicite (§2.3, contrôle 5)."""
+
+    action: "OrderAction"
+    customer_id: str
+    created_turn: int
+
+
 @dataclass
 class DialogueState:
     session_id: str = field(default_factory=lambda: uuid.uuid4().hex[:12])
     history: list[Turn] = field(default_factory=list)
-    verified_customer_id: str | None = None   # rempli uniquement par Python après vérification
+
+    # --- sécurité : modifiés uniquement par la politique ---
+    verified_customer_id: str | None = None
     verification_failures: int = 0
+    identity_slots: dict[str, str] = field(default_factory=dict)   # n° commande, nom, code postal reçus
+    deferred_request: "NLUResult | None" = None   # demande mise de côté en attendant l'identité
+    pending_action: PendingAction | None = None
+    current_order_id: int | None = None           # dernière commande vérifiée / discutée
 
     @property
     def is_verified(self) -> bool:
         return self.verified_customer_id is not None
+
+    @property
+    def is_locked(self) -> bool:
+        """Après 3 échecs de vérification, plus aucune opération sur une commande (§2.3)."""
+        return self.verification_failures >= MAX_VERIFICATION_FAILURES
 
     @property
     def turn_index(self) -> int:

@@ -4,6 +4,9 @@
 
 ## Journal des modifications
 
+### Ajustement pendant l'étape 1 (29/11/2026)
+- §2.4 : ajout du slot `article` à la liste fermée. Il est nécessaire au contrôle 4 du §2.3 (« article présent dans la commande ») quand une commande contient plusieurs articles.
+
 ### v4 → v5
 Seules les sections données ci-dessous ont changé. L'architecture (Partie 2, hors stockage) et le plan en 10 étapes sont inchangés.
 
@@ -215,7 +218,7 @@ Tests obligatoires (étape 1) : modification sans identité, commande d'un autre
 | `statut_commande` | « Où en est ma commande 1042 ? » | numero_commande | `get_order` (après vérification) |
 | `confirmer_commande` | « Je confirme ma commande » | numero_commande | action en attente → confirmation |
 | `annuler_commande` | « Je veux annuler la commande 1042 » | numero_commande, motif | action en attente → confirmation |
-| `modifier_commande` | « Changez l'adresse de livraison » | numero_commande, champ, nouvelle_valeur | validation → action en attente |
+| `modifier_commande` | « Changez l'adresse de livraison » | numero_commande, champ, nouvelle_valeur, article (pour une quantité, si la commande a plusieurs articles) | validation → action en attente |
 | `question_faq` | « Quels sont les délais de retour ? » | sujet | `answer_faq` |
 | `affirmer` / `nier` | « Oui » / « Non, laissez tomber » | – | exécuter / abandonner l'action en attente |
 | `au_revoir` | « Merci, au revoir » | – | clôture |

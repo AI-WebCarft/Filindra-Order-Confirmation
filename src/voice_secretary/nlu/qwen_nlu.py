@@ -62,6 +62,8 @@ class QwenNLU(NLUModel):
         self.tokenizer = AutoTokenizer.from_pretrained(hf_id)
         dtype = torch.float32 if device == "cpu" else torch.float16
         self.model = AutoModelForCausalLM.from_pretrained(hf_id, dtype=dtype).to(device).eval()
+        # Remarque : la quantification int8 dynamique a été testée (tools/bench_qwen_cpu.py) et écartée :
+        # le modèle 0,5B ne produit alors plus de JSON valide. On reste en float32 (~2,4 Go de RAM).
         self.fewshot = fewshot_messages(load_fewshot(fewshot_path))
         self._nlu_prefix = [{"role": "system", "content": NLU_SYSTEM_PROMPT}, *self.fewshot]
         self._prefix_ids, self._prefix_cache = self._build_prefix_cache(self._nlu_prefix)

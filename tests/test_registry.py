@@ -33,10 +33,15 @@ def test_unknown_model():
 
 
 def test_planned_but_not_implemented_model():
-    # Étape 0 : aucune implémentation n'existe encore.
-    assert not registry.is_available("stt", "whisper-base")
-    with pytest.raises(ModelNotAvailableError, match="étape 3"):
-        registry.create("stt", "whisper-base")
+    # Le STT scratch n'est implémenté qu'à l'étape 7.
+    assert not registry.is_available("stt", "stt-scratch")
+    with pytest.raises(ModelNotAvailableError, match="étape 7"):
+        registry.create("stt", "stt-scratch")
+
+
+def test_pretrained_models_implemented():
+    for kind, name in (("stt", "whisper-base"), ("nlu", "qwen2.5-0.5b"), ("tts", "mms-tts-fra")):
+        assert registry.is_available(kind, name)
 
 
 def test_register_and_create_custom_model():

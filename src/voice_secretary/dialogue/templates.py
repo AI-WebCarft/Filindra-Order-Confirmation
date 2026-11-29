@@ -43,6 +43,12 @@ REFUSAL_LABELS = {
     "quantite_invalide": "La quantité doit être comprise entre 1 et 10.",
     "identite_non_valide": "Je ne peux pas effectuer cette action : l'identité n'est plus valide.",
 }
+REPHRASE_BY_SLOT = {
+    "code_postal": ("Je n'ai pas bien compris votre code postal : il doit comporter 5 chiffres. "
+                    "Pouvez-vous le répéter, chiffre par chiffre si possible ?"),
+    "numero_commande": "Je n'ai pas bien compris le numéro de commande. Pouvez-vous le répéter ?",
+    "nom": "Je n'ai pas bien compris votre nom. Pouvez-vous le répéter ?",
+}
 ALTERNATIVE_LABELS = {
     "retour": "Vous pourrez faire un retour gratuit dès réception, dans les 30 jours.",
     "retour_30_jours": "Vous pouvez la retourner gratuitement dans les 30 jours suivant la livraison.",
@@ -122,7 +128,8 @@ def render(decision: Decision) -> str:
         text = ("Je n'ai pas cette information. Le service client est joignable du lundi au samedi, "
                 "de 9 heures à 19 heures.")
     elif k is K.ASK_REPHRASE:
-        text = "Je n'ai pas bien compris. Pouvez-vous reformuler, s'il vous plaît ?"
+        text = REPHRASE_BY_SLOT.get(d.get("slot", ""),
+                                    "Je n'ai pas bien compris. Pouvez-vous reformuler, s'il vous plaît ?")
     elif k is K.ASK_IDENTITY:
         text = ("Pour des raisons de sécurité, j'ai besoin de vérifier votre identité. "
                 f"Pouvez-vous me donner {_missing(d['manquants'])} ?")

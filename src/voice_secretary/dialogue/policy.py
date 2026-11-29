@@ -133,6 +133,19 @@ def normalize_slots(proposal: NLUResult) -> dict[SlotType, str]:
     return clean
 
 
+def _valid_slots(proposal: NLUResult, exclude: SlotType) -> dict[SlotType, str]:
+    """Slots individuellement valides d'une proposition rejetée (le slot fautif est exclu)."""
+    valid: dict[SlotType, str] = {}
+    for slot, value in proposal.slots.items():
+        if slot is exclude or not isinstance(slot, SlotType):
+            continue
+        try:
+            valid.update(normalize_slots(NLUResult(intent=proposal.intent, slots={slot: value})))
+        except InvalidProposal:
+            continue
+    return valid
+
+
 def _parse_quantity(value: str) -> int | None:
     v = fold(value)
     if v.isdigit():
@@ -151,6 +164,11 @@ class SecurityPolicy:
         try:
             slots = normalize_slots(proposal)
         except InvalidProposal as exc:
+            # La proposition est rejetée (aucune action, aucune vérification). On garde seulement les
+            # AUTRES informations d'identité bien formées de la phrase, pour que le client n'ait à
+            # répéter que la valeur mal comprise (ex. code postal mal transcrit).
+            if not state.is_verified and not state.is_locked:
+                self._collect_identity(_valid_slots(proposal, exclude=exc.slot), state)
             return Decision(DecisionKind.ASK_REPHRASE, {"slot": exc.slot.value, "raison": exc.reason})
 
         # Contrôle 5 : une action en attente n'est exécutée que sur un « oui » au tour suivant.
@@ -241,10 +259,20 @@ class SecurityPolicy:
         return Decision(DecisionKind.IDENTITY_VERIFIED, {"prenom": customer.first_name}, identity_verified_now=True)
 
     @staticmethod
-    def _name_matches(given: str, first: str, last: str) -> bool:
-        """Accepte « Prénom Nom », « Nom Prénom » ou le nom de famille seul (sans accents ni casse)."""
-        g, f, l = fold(given), fold(first), fold(last)
-        return g in {f"{f} {l}", f"{l} {f}", l}
+    def _name_key(text: str) -> str:
+        """Clé de comparaison tolérante aux variantes d'ORTHOGRAPHE produites par le STT :
+        sans accents ni casse, sans espaces, sans « h », lettres doublées réduites
+        (« Sarah Ben Ali » ≈ « Sara Benali »). Le numéro de commande et le code postal,
+        eux, restent exigés à l'identique."""
+        key = fold(text).replace(" ", "").replace("h", "")
+        return re.sub(r"(.)\1+", r"\1", key)
+
+    @classmethod
+    def _name_matches(cls, given: str, first: str, last: str) -> bool:
+        """Accepte « Prénom Nom », « Nom Prénom » ou le nom de famille seul."""
+        g = cls._name_key(given)
+        f, l = cls._name_key(first), cls._name_key(last)
+        return bool(g) and g in {f + l, l + f, l}
 
     # ------------------------------------------------------------------ demandes sur commande
     def _handle_order_request(self, proposal: NLUResult, slots: dict[SlotType, str],

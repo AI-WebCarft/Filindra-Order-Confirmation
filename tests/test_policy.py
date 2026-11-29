@@ -44,6 +44,30 @@ def test_name_variants_accepted(conv, name):
                     code_postal="20250").kind is K.IDENTITY_VERIFIED
 
 
+@pytest.mark.parametrize("name", ["Sarah Ben Ali", "Sara Ben Alli", "benalli"])
+def test_stt_spelling_variants_accepted(conv, name):
+    """Cas réel : Whisper a transcrit « Sarah Ben Ali » pour « Sara Benali »."""
+    assert conv.say(I.FOURNIR_IDENTITE, numero_commande="1042", nom=name,
+                    code_postal="20250").kind is K.IDENTITY_VERIFIED
+
+
+@pytest.mark.parametrize("name", ["Sara Benaki", "Youssef El Amrani", "Sara Benali Kod"])
+def test_different_names_still_refused(conv, name):
+    assert conv.say(I.FOURNIR_IDENTITE, numero_commande="1042", nom=name,
+                    code_postal="20250").kind is K.IDENTITY_FAILED
+
+
+def test_invalid_postal_code_keeps_other_identity_fields(conv, store):
+    """Cas réel : code postal mal transcrit (2250) → seul le code postal est redemandé."""
+    conv.say(I.ANNULER_COMMANDE)
+    d = conv.say(I.FOURNIR_IDENTITE, numero_commande="1042", nom="Sara Benali", code_postal="2250")
+    assert d.kind is K.ASK_REPHRASE and d.data["slot"] == "code_postal"
+    assert not conv.state.is_verified and conv.state.verification_failures == 0
+    d = conv.say(I.FOURNIR_IDENTITE, code_postal="20250")
+    assert d.kind is K.CONFIRMATION_REQUIRED and d.identity_verified_now   # demande d'annulation reprise
+    assert store.audit_entries() == []
+
+
 def test_first_name_alone_refused(conv):
     assert conv.say(I.FOURNIR_IDENTITE, numero_commande="1042", nom="Sara",
                     code_postal="20250").kind is K.IDENTITY_FAILED

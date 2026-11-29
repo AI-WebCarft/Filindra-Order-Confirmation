@@ -21,6 +21,17 @@ py -3.12 -m venv .venv
 ```
 
 Le Python par défaut de la machine n'est pas utilisé : le projet vit dans son propre environnement `.venv`.
+PyTorch s'installe en version CPU : `pip install torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu`.
+
+## Lancer la démonstration
+
+```powershell
+.\.venv\Scripts\python.exe app\gradio_app.py
+```
+
+Puis ouvrir <http://127.0.0.1:7860> et cliquer sur « Nouvelle conversation ». Au premier lancement, les modèles se téléchargent (≈ 1,5 Go). Il faut ≈ 4 Go de RAM libre. Identité de démonstration (fictive) : commande `1042`, `Sara Benali`, code postal `20250`.
+
+Sans interface : `.\.venv\Scripts\python.exe app\chat_cli.py` (conversation au clavier).
 
 ## Structure
 

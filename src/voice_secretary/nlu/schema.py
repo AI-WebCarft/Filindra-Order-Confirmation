@@ -13,7 +13,7 @@ import re
 from typing import Any
 
 from voice_secretary.nlu.base import Intent, NLUResult, SlotType
-from voice_secretary.text.normalize import fold
+from voice_secretary.text.normalize import fold, normalize_spoken_numbers
 
 
 class NLUFormatError(ValueError):
@@ -60,8 +60,7 @@ _NUMBER_WORDS = frozenset(
 
 def _ground(slots: dict[SlotType, str], user_text: str) -> dict[SlotType, str]:
     """Retire les valeurs d'identité absentes du message du client (anti-hallucination)."""
-    text_digits = re.sub(r"\D", " ", user_text)
-    digit_groups = set(re.sub(r"(?<=\d) (?=\d)", "", text_digits).split())
+    digit_groups = set(re.findall(r"\d+", normalize_spoken_numbers(user_text)))
     text_tokens = set(fold(user_text).split())
     has_number_words = bool(text_tokens & _NUMBER_WORDS)
     grounded: dict[SlotType, str] = {}

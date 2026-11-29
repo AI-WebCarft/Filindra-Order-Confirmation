@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import threading
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -72,7 +73,10 @@ class OrderStore:
         self.db_path = str(db_path)
         if self.db_path != ":memory:":
             Path(self.db_path).parent.mkdir(parents=True, exist_ok=True)
-        self._conn = sqlite3.connect(self.db_path)
+        # L'interface Gradio appelle le stockage depuis des threads de travail : connexion partagée,
+        # accès sérialisés par un verrou (une base en mémoire par conversation).
+        self._conn = sqlite3.connect(self.db_path, check_same_thread=False)
+        self._lock = threading.RLock()
         self._conn.row_factory = sqlite3.Row
         self._conn.execute("PRAGMA foreign_keys = ON")
         self._conn.executescript(_SCHEMA)
@@ -159,6 +163,10 @@ class OrderStore:
     # ------------------------------------------------------------------ écriture
     def apply(self, action: OrderAction, approval: Approval) -> Order:
         """Exécute une action approuvée. Revérifie tout avant d'écrire (défense en profondeur)."""
+        with self._lock:
+            return self._apply_locked(action, approval)
+
+    def _apply_locked(self, action: OrderAction, approval: Approval) -> Order:
         if approval.action != action:
             raise UnauthorizedWriteError("L'approbation ne correspond pas à l'action demandée.")
         missing = REQUIRED_CHECKS - approval.checks

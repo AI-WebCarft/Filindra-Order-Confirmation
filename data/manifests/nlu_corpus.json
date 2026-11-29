@@ -8,8 +8,8 @@
   "splits": {
     "train": {
       "file": "data/nlu/train.jsonl",
-      "sha256": "b13f1ce19329fcdde87c600d85fdca46453844988926a197a82f7a5f2ca227e4",
-      "examples": 7985,
+      "sha256": "4e5d315fa8a6db52993089d79235a769c4cc86c77d609b0b9d410c7407f94183",
+      "examples": 7984,
       "templates": [
         "affirmer_000",
         "affirmer_002",
@@ -212,7 +212,7 @@
         "confirmer_commande": 720,
         "fournir_identite": 1320,
         "hors_sujet": 540,
-        "modifier_commande": 1404,
+        "modifier_commande": 1403,
         "nier": 400,
         "question_faq": 840,
         "salutation": 231,
@@ -220,7 +220,7 @@
       },
       "by_slot": {
         "article": 360,
-        "champ": 654,
+        "champ": 653,
         "code_postal": 540,
         "motif": 300,
         "nom": 660,
@@ -231,7 +231,7 @@
     },
     "val": {
       "file": "data/nlu/val.jsonl",
-      "sha256": "272c9d60b2882858a2e8cca0a78ea72c0f1b6d8a786f9cc7b53055f955ed2f4c",
+      "sha256": "e89cbb31229af1b783486fe5c3b220a7f31361f91195a48575e9d375dbfc2370",
       "examples": 296,
       "templates": [
         "affirmer_015",
@@ -283,7 +283,7 @@
     },
     "test": {
       "file": "data/nlu/test_synth.jsonl",
-      "sha256": "867691e6daa5cc62568a64239778ff375b946ae3b421d8c66952fc9fd98f47f5",
+      "sha256": "81b688de74a1ebcb08e1b123205f4176f35ad50635bf7760b4450b665b3b75e9",
       "examples": 256,
       "templates": [
         "affirmer_001",

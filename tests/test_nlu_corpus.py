@@ -65,13 +65,28 @@ def test_reserved_values_only_in_test(corpus):
     spec = importlib.util.spec_from_file_location("b", ROOT / "tools" / "build_nlu_corpus.py")
     b = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(b)
-    reserved = {fold(v) for pool in (b.NAMES, b.PRODUCTS, b.MOTIFS) for v in pool[1]}
-    for split in ("train", "val"):
-        for r in corpus[split]:
+    pools = (b.NAMES, b.PRODUCTS, b.MOTIFS)
+    reserved = {split: {fold(v) for pool in pools for v in pool[i]}
+                for i, split in enumerate(("train", "val", "test"))}
+    assert not (reserved["train"] & reserved["val"]) and not (reserved["train"] & reserved["test"])
+    assert not (reserved["val"] & reserved["test"])
+    for split in ("train", "val", "test"):
+        others = set().union(*(v for k, v in reserved.items() if k != split))
+        used = {fold(s["text"]) for r in corpus[split] for s in r["slots"]}
+        assert not (used & others), split                 # aucune valeur d'un autre réservoir
+        assert used & reserved[split], split
+
+
+def test_demo_customer_names_absent_from_corpus(corpus):
+    """Les clients fictifs utilisés par les scénarios bout en bout ne doivent pas être appris."""
+    seed = json.loads((ROOT / "data" / "orders" / "orders_seed.json").read_text(encoding="utf-8"))
+    last_names = {fold(c["last_name"]) for c in seed["customers"]}
+    for recs in corpus.values():
+        for r in recs:
             for s in r["slots"]:
-                assert fold(s["text"]) not in reserved, (split, s)
-    used_in_test = {fold(s["text"]) for r in corpus["test"] for s in r["slots"]}
-    assert used_in_test & reserved
+                if s["type"] == "nom":
+                    text = f" {fold(s['text'])} "
+                    assert not any(f" {n} " in text or f" {n.split()[-1]} " in text for n in last_names), s
 
 
 def test_number_values_consistent_with_voice_pipeline(corpus):

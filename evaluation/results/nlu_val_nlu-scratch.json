@@ -2,380 +2,234 @@
  "model": "nlu-scratch",
  "dataset": "val",
  "n": 296,
- "intent_accuracy": 0.8986,
- "intent_macro_f1": 0.8679,
- "slot_precision": 0.7863,
- "slot_recall": 0.7617,
- "slot_f1": 0.7738,
- "exact_frame": 0.7297,
+ "intent_accuracy": 0.8784,
+ "intent_macro_f1": 0.857,
+ "slot_precision": 0.7407,
+ "slot_recall": 0.7031,
+ "slot_f1": 0.7214,
+ "exact_frame": 0.6892,
  "valid_output_rate": 1.0,
- "latency_mean_s": 0.0029,
- "latency_p95_s": 0.0043,
+ "latency_mean_s": 0.0025,
+ "latency_p95_s": 0.0034,
  "per_intent_f1": {
-  "salutation": 0.7692,
-  "fournir_identite": 1.0,
-  "statut_commande": 0.6,
+  "salutation": 0.8148,
+  "fournir_identite": 0.9787,
+  "statut_commande": 0.6667,
   "confirmer_commande": 1.0,
-  "annuler_commande": 1.0,
-  "modifier_commande": 0.9792,
-  "question_faq": 0.9846,
+  "annuler_commande": 0.8276,
+  "modifier_commande": 0.9897,
+  "question_faq": 0.807,
   "affirmer": 1.0,
-  "nier": 0.6818,
-  "au_revoir": 0.8649,
-  "hors_sujet": 0.6667
+  "nier": 0.5909,
+  "au_revoir": 0.9412,
+  "hors_sujet": 0.8108
  },
  "erreurs_exemples": [
   {
-   "text": "mon nom de famille est durand merci",
-   "gold_intent": "fournir_identite",
-   "pred_intent": "fournir_identite",
-   "gold_slots": [
-    [
-     "nom",
-     "durand"
-    ]
-   ],
-   "pred_slots": [
-    [
-     "nom",
-     "famille"
-    ]
-   ]
-  },
-  {
-   "text": "voilà samir naciri 33000 commande 8924",
+   "text": "30000 merci",
    "gold_intent": "fournir_identite",
    "pred_intent": "fournir_identite",
    "gold_slots": [
     [
      "code_postal",
-     "33000"
-    ],
-    [
-     "nom",
-     "samir naciri"
-    ],
-    [
-     "numero_commande",
-     "8924"
-    ]
-   ],
-   "pred_slots": [
-    [
-     "nom",
-     "samir naciri"
-    ],
-    [
-     "numero_commande",
-     "33000"
-    ]
-   ]
-  },
-  {
-   "text": "je n'ai toujours pas reçu ma commande trois mille sept cent soixante neuf",
-   "gold_intent": "statut_commande",
-   "pred_intent": "nier",
-   "gold_slots": [
-    [
-     "numero_commande",
-     "3769"
+     "30000"
     ]
    ],
    "pred_slots": [
     [
      "numero_commande",
-     "3769"
+     "30000"
     ]
    ]
   },
   {
-   "text": "mon nom de famille est Camille Fontaine",
-   "gold_intent": "fournir_identite",
-   "pred_intent": "fournir_identite",
-   "gold_slots": [
-    [
-     "nom",
-     "camille fontaine"
-    ]
-   ],
-   "pred_slots": [
-    [
-     "nom",
-     "famille"
-    ]
-   ]
-  },
-  {
-   "text": "voilà, Amine Belkacem, 75 011, commande 2000 559",
+   "text": "écoutez 69 003",
    "gold_intent": "fournir_identite",
    "pred_intent": "fournir_identite",
    "gold_slots": [
     [
      "code_postal",
-     "75011"
-    ],
-    [
-     "nom",
-     "amine belkacem"
-    ],
-    [
-     "numero_commande",
-     "2559"
-    ]
-   ],
-   "pred_slots": [
-    [
-     "nom",
-     "amine belkacem"
-    ],
-    [
-     "numero_commande",
-     "75011"
-    ]
-   ]
-  },
-  {
-   "text": "90000",
-   "gold_intent": "fournir_identite",
-   "pred_intent": "fournir_identite",
-   "gold_slots": [
-    [
-     "code_postal",
-     "90000"
+     "69003"
     ]
    ],
    "pred_slots": [
     [
      "numero_commande",
-     "90000"
+     "69003"
     ]
    ]
   },
   {
-   "text": "mon nom de famille est El Idrissi merci",
-   "gold_intent": "fournir_identite",
-   "pred_intent": "fournir_identite",
-   "gold_slots": [
-    [
-     "nom",
-     "el idrissi"
-    ]
-   ],
-   "pred_slots": [
-    [
-     "nom",
-     "famille"
-    ]
-   ]
-  },
-  {
-   "text": "bonjour, j'ai une question, comment allez-vous",
+   "text": "bonjour j'ai une question comment allez-vous",
    "gold_intent": "salutation",
-   "pred_intent": "au_revoir",
+   "pred_intent": "hors_sujet",
    "gold_slots": [],
    "pred_slots": []
-  },
-  {
-   "text": "mon nom de famille est hicham tahiri",
-   "gold_intent": "fournir_identite",
-   "pred_intent": "fournir_identite",
-   "gold_slots": [
-    [
-     "nom",
-     "hicham tahiri"
-    ]
-   ],
-   "pred_slots": [
-    [
-     "nom",
-     "famille"
-    ]
-   ]
-  },
-  {
-   "text": "voilà julie morel vingt mille deux cent cinquante commande 1509 s'il vous plaît",
-   "gold_intent": "fournir_identite",
-   "pred_intent": "fournir_identite",
-   "gold_slots": [
-    [
-     "code_postal",
-     "20250"
-    ],
-    [
-     "nom",
-     "julie morel"
-    ],
-    [
-     "numero_commande",
-     "1509"
-    ]
-   ],
-   "pred_slots": [
-    [
-     "nom",
-     "julie morel"
-    ],
-    [
-     "numero_commande",
-     "20250"
-    ]
-   ]
-  },
-  {
-   "text": "75 011",
-   "gold_intent": "fournir_identite",
-   "pred_intent": "fournir_identite",
-   "gold_slots": [
-    [
-     "code_postal",
-     "75011"
-    ]
-   ],
-   "pred_slots": [
-    [
-     "numero_commande",
-     "75011"
-    ]
-   ]
-  },
-  {
-   "text": "je n'ai toujours pas reçu ma commande 9303",
-   "gold_intent": "statut_commande",
-   "pred_intent": "nier",
-   "gold_slots": [
-    [
-     "numero_commande",
-     "9303"
-    ]
-   ],
-   "pred_slots": [
-    [
-     "numero_commande",
-     "9303"
-    ]
-   ]
-  },
-  {
-   "text": "écoutez, je n'ai toujours pas reçu ma commande 9398, merci d'avance",
-   "gold_intent": "statut_commande",
-   "pred_intent": "modifier_commande",
-   "gold_slots": [
-    [
-     "numero_commande",
-     "9398"
-    ]
-   ],
-   "pred_slots": [
-    [
-     "numero_commande",
-     "9398"
-    ]
-   ]
-  },
-  {
-   "text": "mon nom de famille est Amine Belkacem s'il vous plaît",
-   "gold_intent": "fournir_identite",
-   "pred_intent": "fournir_identite",
-   "gold_slots": [
-    [
-     "nom",
-     "amine belkacem"
-    ]
-   ],
-   "pred_slots": [
-    [
-     "nom",
-     "famille"
-    ]
-   ]
   },
   {
    "text": "oui bonjour j'ai une question comment allez-vous",
    "gold_intent": "salutation",
-   "pred_intent": "au_revoir",
+   "pred_intent": "hors_sujet",
    "gold_slots": [],
    "pred_slots": []
   },
   {
-   "text": "alors voilà, Moreau, vingt mille deux cent cinquante, commande 8000 390 merci",
+   "text": "je n'ai toujours pas reçu ma commande six mille huit cent quatre vingt dix",
+   "gold_intent": "statut_commande",
+   "pred_intent": "nier",
+   "gold_slots": [
+    [
+     "numero_commande",
+     "6890"
+    ]
+   ],
+   "pred_slots": [
+    [
+     "numero_commande",
+     "6890"
+    ]
+   ]
+  },
+  {
+   "text": "voilà hamid zerouali 40000 commande 5540",
    "gold_intent": "fournir_identite",
    "pred_intent": "fournir_identite",
    "gold_slots": [
     [
      "code_postal",
-     "20250"
+     "40000"
     ],
     [
      "nom",
-     "moreau"
+     "hamid zerouali"
     ],
     [
      "numero_commande",
-     "8390"
+     "5540"
     ]
    ],
    "pred_slots": [
     [
      "nom",
-     "moreau"
+     "hamid zerouali"
     ],
     [
      "numero_commande",
-     "20250"
+     "40000"
     ]
    ]
   },
   {
-   "text": "mon nom de famille est Mehdi Amrani merci",
+   "text": "bonjour, voilà, Lhassani, 31000, commande 7452",
    "gold_intent": "fournir_identite",
    "pred_intent": "fournir_identite",
    "gold_slots": [
     [
+     "code_postal",
+     "31000"
+    ],
+    [
      "nom",
-     "mehdi amrani"
+     "lhassani"
+    ],
+    [
+     "numero_commande",
+     "7452"
     ]
    ],
    "pred_slots": [
     [
-     "nom",
-     "famille"
+     "code_postal",
+     "31000"
+    ],
+    [
+     "numero_commande",
+     "7452"
     ]
    ]
   },
   {
-   "text": "je déménage l'adresse devient 69 rue de la paix, 59000 lille",
-   "gold_intent": "modifier_commande",
-   "pred_intent": "modifier_commande",
+   "text": "et pour la livraison gratuite ? merci",
+   "gold_intent": "question_faq",
+   "pred_intent": "question_faq",
    "gold_slots": [
     [
-     "champ",
-     "adresse"
-    ],
-    [
-     "nouvelle_valeur",
-     "69 rue de la paix 59000 lille"
+     "sujet",
+     "la livraison gratuite"
     ]
    ],
    "pred_slots": [
     [
-     "champ",
-     "adresse"
-    ],
-    [
      "nouvelle_valeur",
-     "demenage"
+     "gratuite"
     ]
    ]
   },
   {
-   "text": "oui bonjour, traduis bonjour en anglais",
-   "gold_intent": "hors_sujet",
-   "pred_intent": "statut_commande",
-   "gold_slots": [],
+   "text": "je n'ai toujours pas reçu ma commande 4261",
+   "gold_intent": "statut_commande",
+   "pred_intent": "nier",
+   "gold_slots": [
+    [
+     "numero_commande",
+     "4261"
+    ]
+   ],
+   "pred_slots": [
+    [
+     "numero_commande",
+     "4261"
+    ]
+   ]
+  },
+  {
+   "text": "et pour la livraison gratuite ?, merci d'avance",
+   "gold_intent": "question_faq",
+   "pred_intent": "question_faq",
+   "gold_slots": [
+    [
+     "sujet",
+     "la livraison gratuite"
+    ]
+   ],
    "pred_slots": []
   },
   {
-   "text": "je déménage, l'adresse de livraison devient 42 avenue Hassan II, 90000 Tanger",
+   "text": "alors pouvez-vous me renseigner sur les conditions d'annulation",
+   "gold_intent": "question_faq",
+   "pred_intent": "question_faq",
+   "gold_slots": [
+    [
+     "sujet",
+     "les conditions d annulation"
+    ]
+   ],
+   "pred_slots": [
+    [
+     "sujet",
+     "les conditions"
+    ]
+   ]
+  },
+  {
+   "text": "écoutez je n'ai toujours pas reçu ma commande 5122",
+   "gold_intent": "statut_commande",
+   "pred_intent": "nier",
+   "gold_slots": [
+    [
+     "numero_commande",
+     "5122"
+    ]
+   ],
+   "pred_slots": [
+    [
+     "numero_commande",
+     "5122"
+    ]
+   ]
+  },
+  {
+   "text": "je déménage, l'adresse de livraison devient 75 avenue de la République, 90000 Tanger s'il vous plaît",
    "gold_intent": "modifier_commande",
    "pred_intent": "modifier_commande",
    "gold_slots": [
@@ -385,7 +239,7 @@
     ],
     [
      "nouvelle_valeur",
-     "42 avenue hassan ii 90000 tanger"
+     "75 avenue de la republique 90000 tanger"
     ]
    ],
    "pred_slots": [
@@ -400,128 +254,69 @@
    ]
   },
   {
-   "text": "voilà paul girardin 33000 commande 2455",
-   "gold_intent": "fournir_identite",
-   "pred_intent": "fournir_identite",
-   "gold_slots": [
-    [
-     "code_postal",
-     "33000"
-    ],
-    [
-     "nom",
-     "paul girardin"
-    ],
-    [
-     "numero_commande",
-     "2455"
-    ]
-   ],
-   "pred_slots": [
-    [
-     "nom",
-     "paul girardin"
-    ],
-    [
-     "numero_commande",
-     "33000"
-    ]
-   ]
-  },
-  {
-   "text": "je n'ai toujours pas reçu ma commande huit mille cent cinquante six",
-   "gold_intent": "statut_commande",
-   "pred_intent": "nier",
-   "gold_slots": [
-    [
-     "numero_commande",
-     "8156"
-    ]
-   ],
-   "pred_slots": [
-    [
-     "numero_commande",
-     "8156"
-    ]
-   ]
-  },
-  {
-   "text": "bonjour traduis bonjour en anglais",
-   "gold_intent": "hors_sujet",
-   "pred_intent": "statut_commande",
+   "text": "bon pas du tout, laissez tomber",
+   "gold_intent": "nier",
+   "pred_intent": "au_revoir",
    "gold_slots": [],
    "pred_slots": []
   },
   {
-   "text": "et pour les retours  merci d'avance",
+   "text": "euh et pour la livraison gratuite ",
    "gold_intent": "question_faq",
    "pred_intent": "question_faq",
    "gold_slots": [
     [
      "sujet",
-     "les retours"
+     "la livraison gratuite"
+    ]
+   ],
+   "pred_slots": [
+    [
+     "nouvelle_valeur",
+     "gratuite"
+    ],
+    [
+     "sujet",
+     "livraison"
+    ]
+   ]
+  },
+  {
+   "text": "et pour les échanges ",
+   "gold_intent": "question_faq",
+   "pred_intent": "question_faq",
+   "gold_slots": [
+    [
+     "sujet",
+     "les echanges"
     ]
    ],
    "pred_slots": [
     [
      "sujet",
-     "retours"
+     "les"
     ]
    ]
   },
   {
-   "text": "je n'ai toujours pas reçu ma commande 6815",
+   "text": "je n'ai toujours pas reçu ma commande 7632",
    "gold_intent": "statut_commande",
    "pred_intent": "nier",
    "gold_slots": [
     [
      "numero_commande",
-     "6815"
+     "7632"
     ]
    ],
    "pred_slots": [
     [
      "numero_commande",
-     "6815"
+     "7632"
     ]
    ]
   },
   {
-   "text": "mon nom de famille est omar lahrichi",
-   "gold_intent": "fournir_identite",
-   "pred_intent": "fournir_identite",
-   "gold_slots": [
-    [
-     "nom",
-     "omar lahrichi"
-    ]
-   ],
-   "pred_slots": [
-    [
-     "nom",
-     "famille"
-    ]
-   ]
-  },
-  {
-   "text": "je n'ai toujours pas reçu ma commande 2904",
-   "gold_intent": "statut_commande",
-   "pred_intent": "nier",
-   "gold_slots": [
-    [
-     "numero_commande",
-     "2904"
-    ]
-   ],
-   "pred_slots": [
-    [
-     "numero_commande",
-     "2904"
-    ]
-   ]
-  },
-  {
-   "text": "31 000",
+   "text": "31000",
    "gold_intent": "fournir_identite",
    "pred_intent": "fournir_identite",
    "gold_slots": [
@@ -532,30 +327,19 @@
    ],
    "pred_slots": [
     [
-     "code_postal",
-     "000"
-    ],
-    [
      "numero_commande",
-     "31"
+     "31000"
     ]
    ]
   },
   {
-   "text": "écoutez traduis bonjour en anglais",
-   "gold_intent": "hors_sujet",
-   "pred_intent": "statut_commande",
-   "gold_slots": [],
-   "pred_slots": []
-  },
-  {
-   "text": "mon nom de famille est samir naciri",
+   "text": "mon nom de famille est khadija raiss",
    "gold_intent": "fournir_identite",
    "pred_intent": "fournir_identite",
    "gold_slots": [
     [
      "nom",
-     "samir naciri"
+     "khadija raiss"
     ]
    ],
    "pred_slots": [
@@ -564,9 +348,186 @@
      "famille"
     ]
    ]
+  },
+  {
+   "text": "13 001",
+   "gold_intent": "fournir_identite",
+   "pred_intent": "fournir_identite",
+   "gold_slots": [
+    [
+     "code_postal",
+     "13001"
+    ]
+   ],
+   "pred_slots": [
+    [
+     "numero_commande",
+     "13001"
+    ]
+   ]
+  },
+  {
+   "text": "je n'ai toujours pas reçu ma commande 7000 139",
+   "gold_intent": "statut_commande",
+   "pred_intent": "nier",
+   "gold_slots": [
+    [
+     "numero_commande",
+     "7139"
+    ]
+   ],
+   "pred_slots": [
+    [
+     "numero_commande",
+     "7139"
+    ]
+   ]
+  },
+  {
+   "text": "je n'ai toujours pas reçu ma commande mille quatre vingt quatre",
+   "gold_intent": "statut_commande",
+   "pred_intent": "nier",
+   "gold_slots": [
+    [
+     "numero_commande",
+     "1084"
+    ]
+   ],
+   "pred_slots": [
+    [
+     "numero_commande",
+     "1084"
+    ]
+   ]
+  },
+  {
+   "text": "59000",
+   "gold_intent": "fournir_identite",
+   "pred_intent": "fournir_identite",
+   "gold_slots": [
+    [
+     "code_postal",
+     "59000"
+    ]
+   ],
+   "pred_slots": [
+    [
+     "numero_commande",
+     "59000"
+    ]
+   ]
+  },
+  {
+   "text": "bonjour, et pour les conditions d'annulation ?",
+   "gold_intent": "question_faq",
+   "pred_intent": "annuler_commande",
+   "gold_slots": [
+    [
+     "sujet",
+     "les conditions d annulation"
+    ]
+   ],
+   "pred_slots": []
+  },
+  {
+   "text": "mon nom de famille est Salma Jebli",
+   "gold_intent": "fournir_identite",
+   "pred_intent": "fournir_identite",
+   "gold_slots": [
+    [
+     "nom",
+     "salma jebli"
+    ]
+   ],
+   "pred_slots": [
+    [
+     "nom",
+     "famille"
+    ]
+   ]
+  },
+  {
+   "text": "10000",
+   "gold_intent": "fournir_identite",
+   "pred_intent": "fournir_identite",
+   "gold_slots": [
+    [
+     "code_postal",
+     "10000"
+    ]
+   ],
+   "pred_slots": [
+    [
+     "numero_commande",
+     "10000"
+    ]
+   ]
+  },
+  {
+   "text": "bonjour, mon nom de famille est Benoit",
+   "gold_intent": "fournir_identite",
+   "pred_intent": "fournir_identite",
+   "gold_slots": [
+    [
+     "nom",
+     "benoit"
+    ]
+   ],
+   "pred_slots": [
+    [
+     "nom",
+     "famille"
+    ]
+   ]
+  },
+  {
+   "text": "je n'ai toujours pas reçu ma commande six mille cinquante deux",
+   "gold_intent": "statut_commande",
+   "pred_intent": "nier",
+   "gold_slots": [
+    [
+     "numero_commande",
+     "6052"
+    ]
+   ],
+   "pred_slots": [
+    [
+     "numero_commande",
+     "6052"
+    ]
+   ]
+  },
+  {
+   "text": "pouvez-vous me renseigner sur les conditions d'annulation",
+   "gold_intent": "question_faq",
+   "pred_intent": "question_faq",
+   "gold_slots": [
+    [
+     "sujet",
+     "les conditions d annulation"
+    ]
+   ],
+   "pred_slots": [
+    [
+     "sujet",
+     "les conditions"
+    ]
+   ]
+  },
+  {
+   "text": "traduis bonjour en anglais",
+   "gold_intent": "hors_sujet",
+   "pred_intent": "hors_sujet",
+   "gold_slots": [],
+   "pred_slots": [
+    [
+     "nom",
+     "traduis"
+    ]
+   ]
   }
  ],
- "duree_totale_s": 0.9,
+ "duree_totale_s": 0.7,
  "machine": {
   "processeur": "Intel64 Family 6 Model 142 Stepping 9, GenuineIntel",
   "systeme": "Windows-10-10.0.19045-SP0"

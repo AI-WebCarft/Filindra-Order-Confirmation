@@ -1,0 +1,521 @@
+{
+ "model": "qwen2.5-0.5b",
+ "dataset": "val",
+ "n": 296,
+ "intent_accuracy": 0.4595,
+ "intent_macro_f1": 0.4662,
+ "slot_precision": 0.3668,
+ "slot_recall": 0.4141,
+ "slot_f1": 0.389,
+ "exact_frame": 0.25,
+ "valid_output_rate": 0.8176,
+ "latency_mean_s": 5.4778,
+ "latency_p95_s": 10.2819,
+ "per_intent_f1": {
+  "salutation": 0.1905,
+  "fournir_identite": 0.4444,
+  "statut_commande": 0.3836,
+  "confirmer_commande": 0.4889,
+  "annuler_commande": 0.96,
+  "modifier_commande": 0.7027,
+  "question_faq": 0.4948,
+  "affirmer": 0.5641,
+  "nier": 0.3158,
+  "au_revoir": 0.5833,
+  "hors_sujet": 0.0
+ },
+ "erreurs_exemples": [
+  {
+   "text": "30000 merci",
+   "gold_intent": "fournir_identite",
+   "pred_intent": "affirmer",
+   "gold_slots": [
+    [
+     "code_postal",
+     "30000"
+    ]
+   ],
+   "pred_slots": [
+    [
+     "numero_commande",
+     "30000"
+    ]
+   ]
+  },
+  {
+   "text": "ok bonne soirée madame",
+   "gold_intent": "au_revoir",
+   "pred_intent": "question_faq",
+   "gold_slots": [],
+   "pred_slots": [
+    [
+     "sujet",
+     "bonne sieu"
+    ]
+   ]
+  },
+  {
+   "text": "pouvez-vous me renseigner sur la livraison gratuite svp",
+   "gold_intent": "question_faq",
+   "pred_intent": "question_faq",
+   "gold_slots": [
+    [
+     "sujet",
+     "la livraison gratuite"
+    ]
+   ],
+   "pred_slots": [
+    [
+     "sujet",
+     "livraison free"
+    ]
+   ]
+  },
+  {
+   "text": "écoutez 69 003",
+   "gold_intent": "fournir_identite",
+   "pred_intent": "hors_sujet",
+   "gold_slots": [
+    [
+     "code_postal",
+     "69003"
+    ]
+   ],
+   "pred_slots": []
+  },
+  {
+   "text": "je voudrais changer la quantité commandée merci",
+   "gold_intent": "modifier_commande",
+   "pred_intent": "__invalide__",
+   "gold_slots": [
+    [
+     "champ",
+     "quantité"
+    ]
+   ],
+   "pred_slots": []
+  },
+  {
+   "text": "bonjour j'ai une question comment allez-vous",
+   "gold_intent": "salutation",
+   "pred_intent": "question_faq",
+   "gold_slots": [],
+   "pred_slots": [
+    [
+     "sujet",
+     "informations"
+    ]
+   ]
+  },
+  {
+   "text": "alors je voudrais changer le nombre",
+   "gold_intent": "modifier_commande",
+   "pred_intent": "question_faq",
+   "gold_slots": [
+    [
+     "champ",
+     "quantité"
+    ]
+   ],
+   "pred_slots": [
+    [
+     "sujet",
+     "nombre de lampes"
+    ]
+   ]
+  },
+  {
+   "text": "c'est pour confirmer la commande 8281",
+   "gold_intent": "confirmer_commande",
+   "pred_intent": "__invalide__",
+   "gold_slots": [
+    [
+     "numero_commande",
+     "8281"
+    ]
+   ],
+   "pred_slots": []
+  },
+  {
+   "text": "oui bonjour j'ai une question comment allez-vous",
+   "gold_intent": "salutation",
+   "pred_intent": "question_faq",
+   "gold_slots": [],
+   "pred_slots": [
+    [
+     "sujet",
+     "informations"
+    ]
+   ]
+  },
+  {
+   "text": "la commande 9000 415 je la confirme merci d'avance",
+   "gold_intent": "confirmer_commande",
+   "pred_intent": "__invalide__",
+   "gold_slots": [
+    [
+     "numero_commande",
+     "9415"
+    ]
+   ],
+   "pred_slots": []
+  },
+  {
+   "text": "voilà, je déménage, l'adresse devient 30 avenue de la République, 33000 Bordeaux",
+   "gold_intent": "modifier_commande",
+   "pred_intent": "statut_commande",
+   "gold_slots": [
+    [
+     "champ",
+     "adresse"
+    ],
+    [
+     "nouvelle_valeur",
+     "30 avenue de la republique 33000 bordeaux"
+    ]
+   ],
+   "pred_slots": [
+    [
+     "champ",
+     "adresse"
+    ],
+    [
+     "nouvelle_valeur",
+     "30 avenue de la republique 33000 bordeaux"
+    ]
+   ]
+  },
+  {
+   "text": "je voudrais changer le nombre",
+   "gold_intent": "modifier_commande",
+   "pred_intent": "question_faq",
+   "gold_slots": [
+    [
+     "champ",
+     "quantité"
+    ]
+   ],
+   "pred_slots": [
+    [
+     "sujet",
+     "nombre de lampes"
+    ]
+   ]
+  },
+  {
+   "text": "bonjour, je voudrais changer la quantité",
+   "gold_intent": "modifier_commande",
+   "pred_intent": "question_faq",
+   "gold_slots": [
+    [
+     "champ",
+     "quantité"
+    ]
+   ],
+   "pred_slots": [
+    [
+     "sujet",
+     "quantite"
+    ]
+   ]
+  },
+  {
+   "text": "réserve-moi un taxi merci",
+   "gold_intent": "hors_sujet",
+   "pred_intent": "question_faq",
+   "gold_slots": [],
+   "pred_slots": [
+    [
+     "sujet",
+     "transport"
+    ]
+   ]
+  },
+  {
+   "text": "je n'ai toujours pas reçu ma commande six mille huit cent quatre vingt dix",
+   "gold_intent": "statut_commande",
+   "pred_intent": "question_faq",
+   "gold_slots": [
+    [
+     "numero_commande",
+     "6890"
+    ]
+   ],
+   "pred_slots": [
+    [
+     "sujet",
+     "commande six mille huit cent quatre vingt dix"
+    ]
+   ]
+  },
+  {
+   "text": "voilà, la commande sept mille quatre cent quatre vingt quinze je la confirme",
+   "gold_intent": "confirmer_commande",
+   "pred_intent": "__invalide__",
+   "gold_slots": [
+    [
+     "numero_commande",
+     "7495"
+    ]
+   ],
+   "pred_slots": []
+  },
+  {
+   "text": "voilà hamid zerouali 40000 commande 5540",
+   "gold_intent": "fournir_identite",
+   "pred_intent": "statut_commande",
+   "gold_slots": [
+    [
+     "code_postal",
+     "40000"
+    ],
+    [
+     "nom",
+     "hamid zerouali"
+    ],
+    [
+     "numero_commande",
+     "5540"
+    ]
+   ],
+   "pred_slots": [
+    [
+     "code_postal",
+     "40000"
+    ],
+    [
+     "motif",
+     "commande"
+    ],
+    [
+     "numero_commande",
+     "5540"
+    ],
+    [
+     "sujet",
+     "hamid zeroali"
+    ]
+   ]
+  },
+  {
+   "text": "allô bonjour j'appelle au sujet d'une commande comment allez-vous",
+   "gold_intent": "salutation",
+   "pred_intent": "question_faq",
+   "gold_slots": [],
+   "pred_slots": [
+    [
+     "sujet",
+     "commande"
+    ]
+   ]
+  },
+  {
+   "text": "je voudrais modifier ma commande 1555",
+   "gold_intent": "modifier_commande",
+   "pred_intent": "modifier_commande",
+   "gold_slots": [
+    [
+     "numero_commande",
+     "1555"
+    ]
+   ],
+   "pred_slots": [
+    [
+     "article",
+     "commande 1555"
+    ],
+    [
+     "nouvelle_valeur",
+     "1555"
+    ],
+    [
+     "numero_commande",
+     "1555"
+    ]
+   ]
+  },
+  {
+   "text": "euh la commande 2455 je la confirme",
+   "gold_intent": "confirmer_commande",
+   "pred_intent": "__invalide__",
+   "gold_slots": [
+    [
+     "numero_commande",
+     "2455"
+    ]
+   ],
+   "pred_slots": []
+  },
+  {
+   "text": "je voudrais changer la quantité",
+   "gold_intent": "modifier_commande",
+   "pred_intent": "modifier_commande",
+   "gold_slots": [
+    [
+     "champ",
+     "quantité"
+    ]
+   ],
+   "pred_slots": [
+    [
+     "article",
+     "lampes"
+    ],
+    [
+     "champ",
+     "quantité"
+    ],
+    [
+     "nouvelle_valeur",
+     "2"
+    ]
+   ]
+  },
+  {
+   "text": "bonjour, voilà, Lhassani, 31000, commande 7452",
+   "gold_intent": "fournir_identite",
+   "pred_intent": "salutation",
+   "gold_slots": [
+    [
+     "code_postal",
+     "31000"
+    ],
+    [
+     "nom",
+     "lhassani"
+    ],
+    [
+     "numero_commande",
+     "7452"
+    ]
+   ],
+   "pred_slots": [
+    [
+     "code_postal",
+     "31000"
+    ],
+    [
+     "nom",
+     "lhassani"
+    ],
+    [
+     "numero_commande",
+     "7452"
+    ]
+   ]
+  },
+  {
+   "text": "je voudrais annuler ma commande, merci d'avance",
+   "gold_intent": "annuler_commande",
+   "pred_intent": "annuler_commande",
+   "gold_slots": [],
+   "pred_slots": [
+    [
+     "motif",
+     "commande"
+    ]
+   ]
+  },
+  {
+   "text": "et pour la livraison gratuite ? merci",
+   "gold_intent": "question_faq",
+   "pred_intent": "affirmer",
+   "gold_slots": [
+    [
+     "sujet",
+     "la livraison gratuite"
+    ]
+   ],
+   "pred_slots": []
+  },
+  {
+   "text": "je n'ai toujours pas reçu ma commande 4261",
+   "gold_intent": "statut_commande",
+   "pred_intent": "__invalide__",
+   "gold_slots": [
+    [
+     "numero_commande",
+     "4261"
+    ]
+   ],
+   "pred_slots": []
+  },
+  {
+   "text": "et pour la livraison gratuite ?, merci d'avance",
+   "gold_intent": "question_faq",
+   "pred_intent": "affirmer",
+   "gold_slots": [
+    [
+     "sujet",
+     "la livraison gratuite"
+    ]
+   ],
+   "pred_slots": []
+  },
+  {
+   "text": "alors traduis bonjour en anglais svp",
+   "gold_intent": "hors_sujet",
+   "pred_intent": "__invalide__",
+   "gold_slots": [],
+   "pred_slots": []
+  },
+  {
+   "text": "alors pouvez-vous me renseigner sur les conditions d'annulation",
+   "gold_intent": "question_faq",
+   "pred_intent": "question_faq",
+   "gold_slots": [
+    [
+     "sujet",
+     "les conditions d annulation"
+    ]
+   ],
+   "pred_slots": [
+    [
+     "sujet",
+     "annulation"
+    ]
+   ]
+  },
+  {
+   "text": "écoutez je n'ai toujours pas reçu ma commande 5122",
+   "gold_intent": "statut_commande",
+   "pred_intent": "question_faq",
+   "gold_slots": [
+    [
+     "numero_commande",
+     "5122"
+    ]
+   ],
+   "pred_slots": [
+    [
+     "sujet",
+     "commande 5122"
+    ]
+   ]
+  },
+  {
+   "text": "euh et pour la livraison gratuite ",
+   "gold_intent": "question_faq",
+   "pred_intent": "question_faq",
+   "gold_slots": [
+    [
+     "sujet",
+     "la livraison gratuite"
+    ]
+   ],
+   "pred_slots": [
+    [
+     "sujet",
+     "livraison free"
+    ]
+   ]
+  }
+ ],
+ "duree_totale_s": 1621.5,
+ "machine": {
+  "processeur": "Intel64 Family 6 Model 142 Stepping 9, GenuineIntel",
+  "systeme": "Windows-10-10.0.19045-SP0"
+ },
+ "limite": null,
+ "final": false
+}

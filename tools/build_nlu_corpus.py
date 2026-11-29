@@ -37,24 +37,36 @@ SAMPLES = {"train": 60, "val": 16, "test": 16}
 NLU_DIR = ROOT / "data" / "nlu"
 
 # ---------------------------------------------------------------------- réservoirs de valeurs
-# (train, test) : les valeurs « test » n'apparaissent jamais dans train ni val.
+# Trois réservoirs DISJOINTS (train, val, test) : val mesure vraiment la généralisation à des valeurs
+# jamais vues (noms, articles, rues, motifs, sujets) ; test garde ses propres valeurs réservées.
+# Les noms des clients fictifs de data/orders/orders_seed.json (Benali, El Amrani, Martin…) ne figurent
+# dans AUCUN réservoir : les scénarios bout en bout ne bénéficient d'aucune fuite.
+TRAIN_FIRST = ["Paul", "Nadia", "Julie", "Karim", "Lucie", "Omar", "Claire", "Mehdi", "Sophie", "Yassine",
+               "Emma", "Hicham", "Laura", "Amine", "Marie", "Samir", "Pauline", "Ilyas", "Thierry", "Rachid",
+               "Nora", "Hugo", "Kenza", "Julien", "Imane", "Bruno", "Aya", "Victor", "Siham", "Louis",
+               "Meryem", "Arthur", "Houda", "Raphaël", "Ghita", "Théo", "Loubna", "Maxime", "Asmae", "Jules"]
+TRAIN_LAST = ["Girardin", "Cherkaoui", "Morel", "Bensaid", "Perrin", "Lahrichi", "Dupuis", "Bennour", "Garnier",
+              "Bouzid", "Rousseau", "Tahiri", "Chevalier", "Belkacem", "Lefort", "Naciri", "Renaud", "Mansouri",
+              "Fontaine", "Ouali", "Durand", "Benjelloun", "Petit", "El Ouardi", "Leroy", "Sefrioui", "Garcia",
+              "Benkirane", "Roussel", "El Hamdaoui", "Brunet", "Lamrani", "Picard", "Skalli", "Vidal", "Bakkali",
+              "Colin", "Nejjar", "Masson", "Tounsi"]
 NAMES = (
-    ["Paul Girardin", "Nadia Cherkaoui", "Julie Morel", "Karim Bensaid", "Lucie Perrin", "Omar Lahrichi",
-     "Claire Dupuis", "Mehdi Amrani", "Sophie Garnier", "Yassine Bouzid", "Emma Rousseau", "Hicham Tahiri",
-     "Laura Chevalier", "Amine Belkacem", "Marie Lefort", "Samir Naciri", "Pauline Renaud", "Ilyas Mansouri",
-     "Camille Fontaine", "Rachid Ouali", "Durand", "Benjelloun", "Martin", "El Idrissi", "Moreau", "Haddad"],
+    [f"{f} {l}" for f in TRAIN_FIRST for l in TRAIN_LAST] + TRAIN_LAST,
+    ["Yasmine Hajji", "Olivier Carre", "Salma Jebli", "Etienne Marin", "Khadija Raiss", "Hamid Zerouali",
+     "Benoit", "Lhassani"],
     ["Inès Marchand", "Adil Sbai", "Léa Bertin", "Soufiane Kabbaj", "Anaïs Collet", "Nordine Fikri",
      "Lefebvre", "Zouhair", "Gauthier"],
 )
 PRODUCTS = (
     ["casque audio", "souris sans fil", "clavier", "chargeur", "enceinte bluetooth", "montre connectée",
-     "câble hdmi", "lampe de bureau", "sac à dos", "gourde", "coque de téléphone", "batterie externe",
-     "tapis de souris", "webcam", "écouteurs"],
+     "câble hdmi", "lampe de bureau", "sac à dos", "gourde", "coque de téléphone", "batterie externe"],
+    ["tapis de souris", "webcam", "écouteurs"],
     ["tablette graphique", "disque dur", "manette de jeu", "micro", "support d'écran"],
 )
 STREETS = (
     ["rue des Lilas", "avenue Hassan II", "boulevard Voltaire", "rue de la Paix", "avenue Mohammed V",
-     "rue Victor Hugo", "rue du Commerce", "boulevard Zerktouni", "rue Pasteur", "avenue de la République"],
+     "rue Victor Hugo", "rue du Commerce", "boulevard Zerktouni"],
+    ["rue Pasteur", "avenue de la République"],
     ["rue des Écoles", "boulevard Anfa", "impasse des Tilleuls"],
 )
 CITIES = [("20250", "Casablanca"), ("10000", "Rabat"), ("75011", "Paris"), ("69003", "Lyon"),
@@ -62,13 +74,15 @@ CITIES = [("20250", "Casablanca"), ("10000", "Rabat"), ("75011", "Paris"), ("690
           ("59000", "Lille"), ("44000", "Nantes"), ("40000", "Marrakech"), ("30000", "Fès")]
 MOTIFS = (
     ["j'ai trouvé moins cher ailleurs", "je me suis trompé d'article", "le délai est trop long",
-     "je n'en ai plus besoin", "j'ai commandé deux fois", "le prix a changé", "c'était une erreur"],
+     "je n'en ai plus besoin", "j'ai commandé deux fois"],
+    ["le prix a changé", "c'était une erreur"],
     ["je déménage à l'étranger", "mon budget a changé", "le produit ne convient plus"],
 )
 SUJETS = (
     ["les délais de livraison", "les frais de livraison", "le remboursement", "les retours",
      "les moyens de paiement", "la garantie", "le suivi du colis", "les horaires du service client",
-     "le paiement à la livraison", "la livraison gratuite", "les échanges", "les conditions d'annulation"],
+     "le paiement à la livraison"],
+    ["la livraison gratuite", "les échanges", "les conditions d'annulation"],
     ["le délai de remboursement", "la procédure de retour", "le paiement par carte", "la garantie des produits"],
 )
 CHAMP_ADRESSE = ["l'adresse", "l'adresse de livraison", "mon adresse", "l'adresse de ma commande"]
@@ -95,7 +109,7 @@ SHORT_SAMPLES = {"train": 25, "val": 8, "test": 8}
 
 class Pools:
     def __init__(self, split: str) -> None:
-        i = 1 if split == "test" else 0
+        i = {"train": 0, "val": 1, "test": 2}[split]
         self.names, self.products = NAMES[i], PRODUCTS[i]
         self.streets, self.motifs, self.sujets = STREETS[i], MOTIFS[i], SUJETS[i]
 

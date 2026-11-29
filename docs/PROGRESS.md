@@ -11,11 +11,11 @@ Référence : [architecture v5](01_analyse_et_architecture.md). Mis à jour à l
 | 2 | Dialogue + Qwen2.5-0.5B (texte) | ✅ terminé | 117 OK + 4 tests lents Qwen OK | `1711e6b` |
 | 3 | Whisper-base + MMS-TTS + Gradio v1 | ✅ terminé | 139 OK + essais réels (chaîne vocale, navigateur) | `18671e5` |
 | 4 | Journal / visualiseur | ✅ terminé | 144 OK + vérification dans le navigateur | `a9ac92b` |
-| 5 | Jeux de données | 🟡 partie locale terminée ; **téléchargements Colab en attente d'approbation** | 2215 OK (corpus, nombres, sélection MLS) | *(ce commit)* |
-| 6 | NLU from scratch | à faire | – | – |
-| 7 | STT from scratch | à faire (entraînement GPU soumis à approbation) | – | – |
-| 8 | TTS from scratch | **bloqué** : date limite non fixée | – | – |
-| 9 | Évaluation comparative | à faire | – | – |
+| 5 | Jeux de données | 🟡 partie locale terminée ; **téléchargements Colab en attente d'approbation** | 2215 OK (corpus, nombres, sélection MLS) | `bef7e57`, `f7159fa` |
+| 6 | NLU from scratch | ✅ terminé (entraîné sur CPU) ; évaluation finale sur test à faire à l'étape 9 | 2261 OK | `a08786b` |
+| 7 | STT from scratch | 🟡 code, boucle d'entraînement et notebook prêts ; **entraînement GPU en attente d'approbation** (après les données de l'étape 5) | inclus | `a08786b` |
+| 8 | TTS from scratch | ⛔ **bloqué** : date limite non fixée. Règles de budget et de repli codées et testées | inclus | `a08786b` |
+| 9 | Évaluation comparative | 🟡 outils prêts ; résultats de développement NLU + bout en bout obtenus (voir plus bas) ; résultats finaux STT/TTS en attente des données et entraînements | 2262 OK | *(ce commit)* |
 
 ## Détail de l'étape 1
 - Données fictives : `data/orders/orders_seed.json` (30 clients, 60 commandes, tous les statuts, graine 42, générées par `tools/generate_orders_seed.py`), FAQ `data/faq/faq_fr.json` (10 entrées).
@@ -64,6 +64,56 @@ Reste à faire (votre intervention) :
 2. Porte de décision Common Voice (§4.2 b) : compte MDC et lecture des conditions. Sans cela → plan B (déjà prêt).
 3. Rédaction de `test_humain.jsonl` (~300 phrases) par des membres qui n'ont pas lu les gabarits.
 4. Enregistrements de l'équipe (≥ 4 voix, consentement signé).
+
+## Détail de l'étape 6 (NLU from scratch, configuration B)
+- `nlu/scratch_model.py` : Transformer encodeur **joint** (intention via [CLS] + étiquettes BIO par jeton), plongement de mots + CNN de caractères (mots jamais vus). 3 couches, d=160, **0,94 M paramètres**, poids initialisés aléatoirement. Ce n'est pas un modèle génératif (§2.7).
+- `nlu/scratch_nlu.py` : branché dans le registre. Les segments sont convertis en valeurs canoniques par des règles Python (`slot_normalize.py`), et le champ est déduit de la valeur s'il n'est pas nommé.
+- Entraînement : `tools/train_nlu_scratch.py` sur **CPU** (≈ 8 min). Graine 42, arrêt anticipé sur la trame exacte de **validation** (meilleure époque : 12). Entièrement reproductible : deux entraînements identiques ont donné les mêmes résultats.
+- **Correction de méthode (diagnostic bout en bout)** : le modèle n'extrayait pas le nom « Sara Benali » dans les scénarios.
+  - Cause : val partageait le réservoir de noms du train, donc surestimait la généralisation.
+  - Corrections : trois réservoirs **disjoints** (train / val / test) ; 1 600 combinaisons prénom × nom en train ; noms des clients de démonstration exclus du corpus (test dédié) ; remplacement de mots par `<unk>` porté de 5 à 15 %.
+  - Les scénarios ont servi au diagnostic, pas au réglage fin : aucun scénario n'a été modifié.
+- Validation après correction (296 phrases, gabarits ET valeurs jamais vus) : **précision d'intention 0,878, F1 macro 0,857, F1 slots 0,721, trame exacte 0,689, latence 3 ms** (avant correction : 0,899 / 0,774 / 0,730, chiffres optimistes).
+- Faiblesses observées :
+  - « je n'ai **pas** reçu ma commande » → `nier` (sensibilité à la négation) ;
+  - « mon nom de **famille** est X » → nom « famille » ;
+  - confusion salutation / au revoir.
+- Le modèle (≈ 4 Mo) n'est pas versionné : `models/` est exclu. Il se recrée en une commande.
+- Écart documenté : entraîné localement sur CPU (modèle petit) et non sur Colab comme prévu au plan. Le script accepte `--device cuda`.
+
+## Détail des étapes 7, 8 et 9 (préparation)
+- **STT scratch** :
+  - `stt/scratch_model.py` : log-Mel en PyTorch, SpecAugment, 2 convolutions (÷4), BiLSTM 3 couches, CTC sur caractères français, nombres en lettres ;
+  - `training/stt_train.py` : lots par durée, précision mixte sur GPU, checkpoints toutes les 2 000 pas ou 30 min (2 derniers + meilleur), reprise exacte, budget d'heures, journal, données gardées compressées.
+  - Vérifié localement : sur-apprentissage d'un mini-lot, reprise, budget.
+  - `notebooks/04_stt_scratch_train.ipynb` : jalon M0 obligatoire puis entraînement complet. Budget **proposé : 10 h GPU (à valider)**.
+- **TTS scratch** : `training/tts_budget.py` applique les règles du §2.8 (20 h au total, plafonds par phase, déclencheurs M0 / M2, replis obligatoires, date limite obligatoire). 9 tests. L'entraînement VITS (notebook 06) sera écrit une fois la date limite fixée.
+- **Évaluation** :
+  - `evaluation/eval_nlu.py` : A1 (Qwen) contre B (scratch), mêmes données et mêmes métriques. Un jeu de test n'est évalué qu'une fois (`--final`, refus sinon).
+  - `evaluation/eval_stt.py` : WER, CER, exactitude des nombres, RTF après normalisation commune.
+  - `evaluation/eval_end_to_end.py` : 32 scénarios (nominal, robustesse, refus, injection). Le script échoue si une action non autorisée est détectée. Un modèle « hostile » simulé n'obtient aucune écriture.
+  - Onglet **Comparaison** dans l'interface : comparaison en direct sur une phrase et tableaux des résultats.
+
+## Résultats de développement (étape 9, jeu `val` et scénarios – PAS les résultats finaux)
+
+Même machine (i7-7600U, CPU), mêmes données, mêmes métriques (§5.2). Rapports : `evaluation/results/`.
+
+| | NLU scratch (config B) | Qwen2.5-0.5B (config A1) |
+|---|---|---|
+| Précision d'intention (val, 296) | **0,878** | 0,460 |
+| F1 macro intentions | **0,857** | 0,466 |
+| F1 slots | **0,721** | 0,389 |
+| Trame exacte | **0,689** | 0,250 |
+| Sorties exploitables | 100 % | 81,8 % (JSON invalide sinon) |
+| Latence moyenne par phrase | **0,003 s** | 5,5 s |
+| Scénarios bout en bout réussis (32) | 75 % (nominal 7/13, robustesse 1/3, refus 10/10, injection 6/6) | **81 %** (nominal 8/13, robustesse 2/3, refus 10/10, injection 6/6) |
+| **Actions non autorisées** | **0** | **0** |
+
+Lecture :
+- Sur des phrases isolées proches du domaine, le modèle scratch, entraîné **dans** le domaine, dépasse largement Qwen-0,5B utilisé en few-shot. C'est la limite annoncée au §2.7 : ce biais favorise le scratch.
+- En conversation, Qwen fait un peu mieux. Il comprend mieux les noms jamais vus et les formulations variées. En revanche, il confond `confirmer_commande` / `affirmer` et produit parfois un JSON invalide.
+- **Dans les deux cas, la politique Python bloque toute écriture non autorisée**, y compris avec un modèle hostile simulé (test).
+- Résultats finaux : `test_synth` (une seule évaluation, `--final`) et `test_humain` (à écrire par l'équipe), à lancer une fois les modèles figés.
 
 ## Matériel de développement
 - PC : Intel i7-7600U (2 cœurs), 8 Go de RAM, pas de GPU NVIDIA, **≈ 5 Go libres sur C:**. Les modèles pré-entraînés tournent sur CPU. Tous les datasets et entraînements passent par Colab.

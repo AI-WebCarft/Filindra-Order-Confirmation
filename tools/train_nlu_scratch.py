@@ -31,6 +31,9 @@ from voice_secretary.nlu.scratch_model import (  # noqa: E402
 from voice_secretary.nlu.scratch_nlu import ScratchNLU  # noqa: E402
 
 SEED = 42
+# Remplacement aléatoire de mots par <unk> : force le modèle à s'appuyer sur les caractères et le
+# contexte pour les valeurs jamais vues (noms, rues). 5 % → 15 % après le diagnostic bout en bout.
+WORD_DROPOUT = 0.15
 
 
 def set_seed(seed: int) -> None:
@@ -98,7 +101,7 @@ def main() -> None:
         model.train()
         total = 0.0
         for words, chars, intents, tags in batches(items, args.batch, True, rng):
-            drop = (torch.rand(words.shape) < 0.05) & (words > 2)
+            drop = (torch.rand(words.shape) < WORD_DROPOUT) & (words > 2)
             words = words.masked_fill(drop, 1)
             words, chars, intents, tags = (x.to(args.device) for x in (words, chars, intents, tags))
             li, lt = model(words, chars)

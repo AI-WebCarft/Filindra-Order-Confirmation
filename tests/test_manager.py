@@ -61,7 +61,8 @@ def test_full_scenario_with_log(policy, state, store, tmp_path):
 
     events = [e["event"] for e in read_events(log)]
     assert events[0] == "session_start"
-    assert events.count("nlu_result") == events.count("policy_decision") == events.count("assistant_reply") == 3
+    assert events.count("nlu_result") == events.count("policy_decision") == 3
+    assert events.count("assistant_reply") == 4          # message d'accueil + 3 réponses
     assert events.count("order_action") == 1
     assert [t.role for t in state.history] == ["assistant"] + ["client", "assistant"] * 3
 

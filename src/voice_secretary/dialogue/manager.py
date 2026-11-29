@@ -55,6 +55,8 @@ class DialogueManager:
     def start(self, state: DialogueState) -> str:
         self._log("session_start", state, nlu=self.nlu.name, reply_mode=self.reply_mode)
         state.add_turn("assistant", templates.WELCOME)
+        self._log("assistant_reply", state, text=templates.WELCOME, reference=templates.WELCOME,
+                  mode="templates")
         return templates.WELCOME
 
     def handle_text(self, text: str, state: DialogueState) -> TurnResult:

@@ -15,6 +15,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 import gradio as gr  # noqa: E402
 
+from datetime import datetime  # noqa: E402
+
+from voice_secretary.log_viewer import (  # noqa: E402
+    TABLE_HEADERS,
+    conversation_messages,
+    list_sessions,
+    load_session,
+    summarize,
+    turns_table,
+)
 from voice_secretary.service import Selection, VoiceSecretaryService  # noqa: E402
 
 service = VoiceSecretaryService()
@@ -82,6 +92,22 @@ def on_text(session, text, stt, nlu, tts, mode):
     return (session, *_outputs(view), "")
 
 
+def _session_choices() -> list[tuple[str, str]]:
+    out = []
+    for p in list_sessions(cfg.logs_dir)[:50]:
+        stamp = datetime.fromtimestamp(p.stat().st_mtime).strftime("%d/%m %H:%M:%S")
+        out.append((f"{stamp} – {p.stem.removeprefix('session_')}", str(p)))
+    return out
+
+
+def show_log(path, show_details):
+    if not path:
+        return {}, [], [], []
+    session = load_session(path)
+    return (summarize(session), conversation_messages(session, show_details),
+            turns_table(session), session.raw_events[-200:])
+
+
 def build() -> gr.Blocks:
     with gr.Blocks(title="AI Voice Secretary") as demo:
         session = gr.State(None)
@@ -117,8 +143,31 @@ def build() -> gr.Blocks:
                     timings = gr.JSON(label="Temps de calcul (s)")
             audit = gr.JSON(label="Journal d'audit des modifications (base de cette conversation)")
 
+        with gr.Tab("Journal"):
+            gr.Markdown("Relecture des journaux de session (`logs/session_*.jsonl`). Le visualiseur lit les "
+                        "fichiers et ne modifie rien. Avec les détails, chaque tour montre ce que le **modèle "
+                        "a proposé** et ce que **Python a décidé**.")
+            with gr.Row():
+                log_choice = gr.Dropdown(_session_choices(), label="Session", scale=4)
+                refresh_btn = gr.Button("Actualiser la liste", scale=1)
+                details = gr.Checkbox(value=True, label="Afficher les détails (proposition / décision / temps)")
+            log_summary = gr.JSON(label="Résumé de la session")
+            log_chat = gr.Chatbot(label="Conversation rejouée", height=420)
+            log_table = gr.Dataframe(headers=TABLE_HEADERS, label="Tours", wrap=True)
+            with gr.Accordion("Événements bruts (JSONL)", open=False):
+                log_raw = gr.JSON()
+            auto = gr.Timer(5.0, active=False)
+            auto_box = gr.Checkbox(value=False, label="Rafraîchir automatiquement (5 s)")
+
         with gr.Tab("À propos"):
             gr.Markdown(ABOUT)
+
+        log_outs = [log_summary, log_chat, log_table, log_raw]
+        refresh_btn.click(lambda: gr.Dropdown(choices=_session_choices()), None, log_choice)
+        log_choice.change(show_log, [log_choice, details], log_outs)
+        details.change(show_log, [log_choice, details], log_outs)
+        auto_box.change(lambda on: gr.Timer(active=on), auto_box, auto)
+        auto.tick(show_log, [log_choice, details], log_outs)
 
         selectors = [stt, nlu, tts, mode]
         outs = [chat, reply_audio, transcript, proposal, decision, security, order, audit, timings]

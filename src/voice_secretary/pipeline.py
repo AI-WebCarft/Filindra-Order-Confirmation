@@ -41,9 +41,12 @@ class VoicePipeline:
         self.tts = tts
         self.max_input_seconds = max_input_seconds
 
-    def _log(self, event: str, state: DialogueState, **data) -> None:
+    def _log(self, event: str, state: DialogueState, upcoming_turn: bool = False, **data) -> None:
+        """`upcoming_turn` : événement du tour client qui commence (audio, STT), journalisé AVANT que
+        le gestionnaire n'enregistre le message ; il doit porter le numéro de ce nouveau tour."""
         if self.manager.logger is not None:
-            self.manager.logger.log(event, turn=state.turn_index, **data)
+            turn = state.turn_index + (1 if upcoming_turn else 0)
+            self.manager.logger.log(event, turn=turn, **data)
 
     def process_audio(self, audio: np.ndarray, sr: int, state: DialogueState) -> PipelineResult:
         if self.stt is None:
@@ -52,13 +55,13 @@ class VoicePipeline:
         duration = signal.size / sr
         if duration > self.max_input_seconds:
             raise InputTooLongError(f"Message de {duration:.0f} s : maximum {self.max_input_seconds:.0f} s.")
-        self._log("user_audio", state, duration_s=duration, sample_rate=sr)
+        self._log("user_audio", state, upcoming_turn=True, duration_s=duration, sample_rate=sr)
 
         t0 = time.perf_counter()
         stt_result = self.stt.transcribe(signal, sr)
         stt_s = time.perf_counter() - t0
         transcript = normalize_spoken_numbers(stt_result.text)
-        self._log("stt_result", state, model=self.stt.name, text=stt_result.text,
+        self._log("stt_result", state, upcoming_turn=True, model=self.stt.name, text=stt_result.text,
                   normalized_text=transcript, latency_s=stt_s)
 
         result = self.process_text(transcript, state)

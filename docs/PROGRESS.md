@@ -9,9 +9,9 @@ Référence : [architecture v5](01_analyse_et_architecture.md). Mis à jour à l
 | 0 | Socle (venv 3.12, interfaces, registre, config, journal JSONL) | ✅ terminé | 29 OK | `e0411bd` |
 | 1 | Gestion des commandes + règles de sécurité (§2.3) | ✅ terminé | 94 OK (dont 24 tests de sécurité) | `12bf301` |
 | 2 | Dialogue + Qwen2.5-0.5B (texte) | ✅ terminé | 117 OK + 4 tests lents Qwen OK | `1711e6b` |
-| 3 | Whisper-base + MMS-TTS + Gradio v1 | ✅ terminé | 139 OK + essais réels (chaîne vocale, navigateur) | *(ce commit)* |
-| 4 | Journal / visualiseur | ⏳ en cours | – | – |
-| 5 | Jeux de données | à faire (partie Colab soumise à approbation) | – | – |
+| 3 | Whisper-base + MMS-TTS + Gradio v1 | ✅ terminé | 139 OK + essais réels (chaîne vocale, navigateur) | `18671e5` |
+| 4 | Journal / visualiseur | ✅ terminé | 144 OK + vérification dans le navigateur | *(ce commit)* |
+| 5 | Jeux de données | ⏳ en cours (partie Colab soumise à approbation) | – | – |
 | 6 | NLU from scratch | à faire | – | – |
 | 7 | STT from scratch | à faire (entraînement GPU soumis à approbation) | – | – |
 | 8 | TTS from scratch | **bloqué** : date limite non fixée | – | – |
@@ -45,6 +45,11 @@ Référence : [architecture v5](01_analyse_et_architecture.md). Mis à jour à l
 - Écarts documentés :
   - torchaudio n'existe pas pour torch 2.15 : librosa et soundfile le remplacent ;
   - quantification int8 de Qwen essayée puis abandonnée (le modèle ne produit plus de JSON valide).
+
+## Détail de l'étape 4
+- `log_viewer.py` : relecture des journaux JSONL par tour (STT brut et normalisé, proposition du modèle, décision Python, écriture, réponse, latences), résumé (intentions, décisions, sorties invalides, actions, latences moyennes) et tableau des tours. Les latences aberrantes (> 600 s, ex. mise en veille du PC) sont exclues des moyennes et comptées à part.
+- Onglet « Journal » de l'interface : choix de la session, détails « le modèle propose / Python décide », événements bruts, rafraîchissement automatique facultatif. Lecture seule.
+- Bogues réels corrigés grâce aux tests : le message d'accueil n'était pas journalisé ; les événements STT étaient rattachés au tour précédent. Les journaux écrits avant ce commit gardent ce décalage.
 
 ## Matériel de développement
 - PC : Intel i7-7600U (2 cœurs), 8 Go de RAM, pas de GPU NVIDIA, **≈ 5 Go libres sur C:**. Les modèles pré-entraînés tournent sur CPU. Tous les datasets et entraînements passent par Colab.

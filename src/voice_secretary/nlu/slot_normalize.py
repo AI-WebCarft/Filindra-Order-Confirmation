@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import re
 
-from voice_secretary.text.normalize import fold
+from voice_secretary.text.normalize import fold, normalize_spoken_numbers
 from voice_secretary.text.numbers import words_to_int
 
 _TOKEN_RE = re.compile(r"\d+|[^\W\d_]+|[^\w\s]", re.UNICODE)
@@ -54,7 +54,10 @@ def spans_from_bio(tokens: list[tuple[str, int, int]], tags: list[str]) -> list[
 
 # ---------------------------------------------------------------------- valeurs canoniques
 def _number(text: str) -> int | None:
-    digits = re.sub(r"[\s#.\-]", "", text)
+    # même règle que la chaîne vocale : « 2000 559 » (deux mille cinq cent cinquante-neuf) → 2559,
+    # « 1 042 » → 1042 (regroupement des milliers), « 20 250 » → 20250
+    merged = normalize_spoken_numbers(text.replace("#", " ").strip())
+    digits = re.sub(r"[\s.\-]", "", merged)
     if digits.isdigit():
         return int(digits)
     return words_to_int(text)
@@ -66,7 +69,7 @@ def canonical_numero(text: str) -> str | None:
 
 
 def canonical_code_postal(text: str) -> str | None:
-    digits = re.sub(r"[\s.\-]", "", text)
+    digits = re.sub(r"[\s.\-]", "", normalize_spoken_numbers(text.strip()))
     if digits.isdigit():
         return digits
     n = words_to_int(text)

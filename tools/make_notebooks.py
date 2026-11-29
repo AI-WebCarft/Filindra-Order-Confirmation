@@ -288,9 +288,131 @@ ZIP.unlink(); shutil.rmtree(SRC)
 ]
 
 
+def embed_modules(rel_paths: list[str]) -> dict:
+    """Cellule qui recrée les modules testés du dépôt dans /content/vs (code identique à celui des tests)."""
+    files = {p: (ROOT / "src" / p).read_text(encoding="utf-8") for p in rel_paths}
+    return code(
+        "# Modules du dépôt, recopiés à l'identique par tools/make_notebooks.py (ne pas modifier ici)\n"
+        "import json, sys\nfrom pathlib import Path\n"
+        f"FILES = json.loads({json.dumps(json.dumps(files, ensure_ascii=False))})\n"
+        "for rel, src in FILES.items():\n"
+        "    p = Path('/content/vs') / rel\n"
+        "    p.parent.mkdir(parents=True, exist_ok=True)\n"
+        "    p.write_text(src, encoding='utf-8')\n"
+        "sys.path.insert(0, '/content/vs')\n"
+        "print(len(FILES), 'modules écrits')\n"
+    )
+
+
+STT_MODULES = [
+    "voice_secretary/__init__.py",
+    "voice_secretary/text/__init__.py", "voice_secretary/text/normalize.py", "voice_secretary/text/numbers.py",
+    "voice_secretary/evaluation/__init__.py", "voice_secretary/evaluation/stt_metrics.py",
+    "voice_secretary/stt/__init__.py", "voice_secretary/stt/base.py", "voice_secretary/stt/scratch_model.py",
+    "voice_secretary/training/__init__.py", "voice_secretary/training/stt_train.py",
+]
+
+NB04 = [
+    md(r'''
+# 04 – Entraînement du STT « from scratch » (CNN + BiLSTM + CTC)
+
+**⚠️ Seuil d'approbation** : entraînement GPU sur Colab. À lancer seulement après accord, et après le notebook 03 (données sur Drive).
+
+- **Budget GPU** : `HOURS_BUDGET` ci-dessous. L'architecture v5 ne fixe de budget que pour le TTS. Pour le STT, **10 h** sont proposées, à valider par l'équipe. L'entraînement s'arrête proprement à ce plafond.
+- **Jalon M0** (obligatoire avant le long entraînement) : sur-apprentissage de 20 phrases réelles → doit atteindre WER < 0,3 sur ces mêmes phrases. Sinon, corriger les données avant tout.
+- **Checkpoints** : sur Drive, toutes les 2 000 pas ou 30 min ; 2 derniers + le meilleur (WER de validation). **Reprise automatique** si la session est coupée : relancer simplement les cellules.
+- Code : modules du dépôt recopiés à l'identique (testés localement : `tests/test_scratch_stt.py`, `tests/test_stt_training.py`).
+'''),
+    code(COMMON_SETUP),
+    code(r'''
+!pip -q install soundfile librosa "datasets>=3" pyarrow
+import torch
+DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
+assert DEVICE == "cuda", "Activer un GPU : Exécution > Modifier le type d'exécution"
+!nvidia-smi --query-gpu=name,memory.total --format=csv
+HOURS_BUDGET = 10.0          # ⚠️ proposition, à valider par l'équipe
+'''),
+    embed_modules(STT_MODULES),
+    md("## 1. Données (gardées compressées en mémoire, décodées lot par lot)"),
+    code(r'''
+import io, numpy as np, pandas as pd, random
+from voice_secretary.training.stt_train import LazyAudioDataset, Trainer, TrainConfig, export_best
+from voice_secretary.stt.scratch_model import STTConfig, text_to_targets
+
+MLS = DRIVE / "data" / "mls_plan_b"
+parts = sorted(MLS.glob("part-*.parquet"))
+assert parts, "Exécuter d'abord le notebook 03"
+mls = pd.concat([pd.read_parquet(p, columns=["id", "audio", "audio_duration", "transcript"]) for p in parts])
+mls = mls[(mls.audio_duration <= 20.0)]
+items = [(a["bytes"], t) for a, t in zip(mls.audio, mls.transcript)]
+durations = mls.audio_duration.tolist()
+
+from datasets import load_dataset, Audio
+fleurs = load_dataset("google/fleurs", "fr_fr", revision="70bb2e84b976b7e960aa89f1c648e09c59f894dd",
+                      cache_dir=str(LOCAL / "hf")).cast_column("audio", Audio(decode=False))
+for ex in fleurs["train"]:
+    items.append((ex["audio"]["bytes"], ex["transcription"]))
+    durations.append(ex["num_samples"] / 16000)
+train = LazyAudioDataset(items, durations)
+print(f"train : {len(train)} exemples, {sum(durations) / 3600:.1f} h")
+
+dev = pd.read_parquet(MLS / "dev.parquet", columns=["audio", "transcript"]).sample(150, random_state=42)
+val_items = [(a["bytes"], t) for a, t in zip(dev.audio, dev.transcript)]
+val_items += [(ex["audio"]["bytes"], ex["transcription"]) for ex in fleurs["validation"].select(range(150))]
+val = [LazyAudioDataset(val_items, [0] * len(val_items))[i] for i in range(len(val_items))]
+print("validation :", len(val), "exemples (MLS dev + FLEURS validation)")
+'''),
+    md("## 2. Jalon M0 : sur-apprentissage de 20 phrases réelles"),
+    code(r'''
+m0 = [train[i] for i in random.Random(42).sample(range(len(train)), 20)]
+m0_trainer = Trainer(LOCAL / "m0", STTConfig(), TrainConfig(lr=1e-3, batch_seconds=200, max_epochs=300,
+                     eval_every_steps=100, save_every_steps=10**9, augment=False), device=DEVICE)
+r = m0_trainer.fit(m0, m0)
+print("M0 :", r)
+assert r["best_wer"] < 0.3, "M0 NON ATTEINT : vérifier les transcriptions, le décodage audio et la normalisation"
+'''),
+    md("## 3. Entraînement complet (reprenable, budget plafonné)"),
+    code(r'''
+CKPT = DRIVE / "checkpoints" / "stt_scratch"
+trainer = Trainer(CKPT, STTConfig(), TrainConfig(lr=1e-3, batch_seconds=160, max_epochs=40), device=DEVICE)
+trainer.resume()
+result = trainer.fit(train, val, hours_budget=HOURS_BUDGET, durations=train.durations)
+print(result, f"Drive : {drive_usage_gb():.2f} Go")
+'''),
+    md("## 4. Export du meilleur modèle (poids seuls) et évaluation finale sur le benchmark commun"),
+    code(r'''
+export_best(CKPT, DRIVE / "models" / "stt_scratch")
+print("À copier dans le dépôt local : models/stt_scratch/ (model.pt + config.json)")
+
+from voice_secretary.evaluation.stt_metrics import score, number_accuracy
+from voice_secretary.stt.scratch_model import load_checkpoint, greedy_decode
+from voice_secretary.training.stt_train import collate_audio
+model, meta = load_checkpoint(DRIVE / "models" / "stt_scratch")
+model.to(DEVICE)
+def transcribe_all(examples):
+    hyps = []
+    with torch.inference_mode():
+        for i in range(0, len(examples), 16):
+            wav, lengths, _, _ = collate_audio(examples[i:i + 16], DEVICE)
+            lp, ol = model(wav, lengths)
+            hyps += greedy_decode(lp.float().cpu(), ol.cpu())
+    return hyps
+test = [(ex["audio"]["bytes"], ex["transcription"]) for ex in fleurs["test"]]
+test = [LazyAudioDataset(test, [0] * len(test))[i] for i in range(len(test))]
+hyps = transcribe_all(test)
+s = score([t for _, t in test], hyps)
+report = {"modele": "stt-scratch", "jeu": "fleurs_fr_fr_test", "n": s.n, "wer": s.wer, "cer": s.cer,
+          "exactitude_nombres": number_accuracy([t for _, t in test], hyps), "meta": meta}
+(MANIFESTS / "stt_scratch_fleurs_test.json").write_text(json.dumps(report, ensure_ascii=False, indent=1))
+print(report)
+'''),
+]
+
+
 def main() -> None:
     NB_DIR.mkdir(exist_ok=True)
-    for name, cells in (("03_stt_data_prep.ipynb", NB03), ("05_tts_data_prep.ipynb", NB05)):
+    for name, cells in (("03_stt_data_prep.ipynb", NB03), ("04_stt_scratch_train.ipynb", NB04),
+                        ("05_tts_data_prep.ipynb", NB05)):
         (NB_DIR / name).write_text(json.dumps(notebook(cells), ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
         print("écrit :", NB_DIR / name)
 

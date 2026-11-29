@@ -8,7 +8,7 @@
   "splits": {
     "train": {
       "file": "data/nlu/train.jsonl",
-      "sha256": "a87c75e56a92744fa76e87acdc7e11e46f96e6846ecafb4ee2e2c67e80a21860",
+      "sha256": "b13f1ce19329fcdde87c600d85fdca46453844988926a197a82f7a5f2ca227e4",
       "examples": 7985,
       "templates": [
         "affirmer_000",
@@ -231,7 +231,7 @@
     },
     "val": {
       "file": "data/nlu/val.jsonl",
-      "sha256": "94e747159784492a9d4f109e2df0e193bbd9632784ad363fdbf62247dfaa148b",
+      "sha256": "272c9d60b2882858a2e8cca0a78ea72c0f1b6d8a786f9cc7b53055f955ed2f4c",
       "examples": 296,
       "templates": [
         "affirmer_015",
@@ -283,7 +283,7 @@
     },
     "test": {
       "file": "data/nlu/test_synth.jsonl",
-      "sha256": "b03af7b3c110de56816c89185da6a7c6a790d9a45915aff868b65c69afddc27a",
+      "sha256": "867691e6daa5cc62568a64239778ff375b946ae3b421d8c66952fc9fd98f47f5",
       "examples": 256,
       "templates": [
         "affirmer_001",

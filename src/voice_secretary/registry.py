@@ -112,13 +112,18 @@ def create(kind: Kind, name: str, **kwargs: Any) -> STTModel | NLUModel | TTSMod
     """Instancie le modèle `name` du type `kind`. Le nom est transmis au constructeur."""
     spec = get_spec(kind, name)
     cls = _load_class(spec)
-    return cls(model_name=spec.name, **kwargs)
+    try:
+        return cls(model_name=spec.name, **kwargs)
+    except FileNotFoundError as exc:
+        # modèle implémenté mais pas encore entraîné (checkpoint absent)
+        raise ModelNotAvailableError(f"Le modèle {spec.name!r} n'est pas encore entraîné : {exc}") from None
 
 
 def is_available(kind: Kind, name: str) -> bool:
-    """Vrai si le modèle est déclaré ET implémenté (sans l'instancier)."""
+    """Vrai si le modèle est déclaré, implémenté et prêt (checkpoint présent), sans l'instancier."""
     try:
-        _load_class(get_spec(kind, name))
+        cls = _load_class(get_spec(kind, name))
     except ModelNotAvailableError:
         return False
-    return True
+    is_ready = getattr(cls, "is_ready", None)
+    return bool(is_ready()) if callable(is_ready) else True

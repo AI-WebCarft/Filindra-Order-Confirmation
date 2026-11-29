@@ -15,7 +15,17 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 import gradio as gr  # noqa: E402
 
+import json  # noqa: E402
 from datetime import datetime  # noqa: E402
+
+from voice_secretary.evaluation.reports import (  # noqa: E402
+    E2E_HEADERS,
+    NLU_HEADERS,
+    STT_HEADERS,
+    e2e_table,
+    nlu_table,
+    stt_table,
+)
 
 from voice_secretary.log_viewer import (  # noqa: E402
     TABLE_HEADERS,
@@ -108,6 +118,25 @@ def show_log(path, show_details):
             turns_table(session), session.raw_events[-200:])
 
 
+RESULTS_DIR = Path(__file__).resolve().parents[1] / "evaluation" / "results"
+
+
+def compare(text, models):
+    if not (text or "").strip() or not models:
+        raise gr.Error("Saisissez une phrase et choisissez au moins un modèle.")
+    rows = []
+    for r in service.compare_nlu(text.strip(), models):
+        remark = r.get("erreur") or r.get("avertissement") or ""
+        rows.append([r.get("modele"), r.get("intention"), json.dumps(r.get("slots", {}), ensure_ascii=False),
+                     None if r.get("confiance") is None else round(r["confiance"], 3), r.get("decision_python"),
+                     r.get("latence_s"), remark])
+    return rows
+
+
+def load_results():
+    return nlu_table(RESULTS_DIR), e2e_table(RESULTS_DIR), stt_table(RESULTS_DIR)
+
+
 def build() -> gr.Blocks:
     with gr.Blocks(title="AI Voice Secretary") as demo:
         session = gr.State(None)
@@ -159,8 +188,33 @@ def build() -> gr.Blocks:
             auto = gr.Timer(5.0, active=False)
             auto_box = gr.Checkbox(value=False, label="Rafraîchir automatiquement (5 s)")
 
+        with gr.Tab("Comparaison"):
+            gr.Markdown("### Comparer les modèles de compréhension sur une phrase\n"
+                        "Chaque modèle reçoit la même phrase sur une session neuve. On voit ce qu'il **propose** "
+                        "et ce que la politique Python **déciderait**. Rien n'est modifié.")
+            with gr.Row():
+                cmp_text = gr.Textbox(label="Phrase du client", scale=4,
+                                      value="je veux annuler la commande 1042, Sara Benali, code postal 20250")
+                cmp_models = gr.CheckboxGroup([n for _, n in service.model_choices("nlu")],
+                                              value=[n for _, n in service.model_choices("nlu")], label="Modèles")
+            cmp_btn = gr.Button("Comparer", variant="primary")
+            cmp_out = gr.Dataframe(headers=["modèle", "intention", "slots", "confiance", "décision Python",
+                                            "latence (s)", "remarque"], wrap=True)
+            gr.Markdown("### Résultats des évaluations (`evaluation/results/`)\n"
+                        "Les jeux de **test** ne sont évalués qu'une fois (résultats finaux) ; `val` sert au "
+                        "développement. Comparaison équitable : mêmes données, mêmes métriques, même machine (§5.2).")
+            refresh_res = gr.Button("Actualiser les résultats")
+            nlu_res = gr.Dataframe(headers=NLU_HEADERS, label="Compréhension (A1 Qwen vs B scratch)", wrap=True)
+            e2e_res = gr.Dataframe(headers=E2E_HEADERS, label="Bout en bout (scénarios scriptés, mode texte)",
+                                   wrap=True)
+            stt_res = gr.Dataframe(headers=STT_HEADERS, label="STT (benchmarks communs)", wrap=True)
+
         with gr.Tab("À propos"):
             gr.Markdown(ABOUT)
+
+        cmp_btn.click(compare, [cmp_text, cmp_models], cmp_out)
+        refresh_res.click(load_results, None, [nlu_res, e2e_res, stt_res])
+        demo.load(load_results, None, [nlu_res, e2e_res, stt_res])
 
         log_outs = [log_summary, log_chat, log_table, log_raw]
         refresh_btn.click(lambda: gr.Dropdown(choices=_session_choices()), None, log_choice)

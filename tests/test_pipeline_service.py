@@ -142,8 +142,10 @@ def test_generative_mode_with_non_generative_model_warns(tmp_path):
 
 def test_model_choices_show_availability(tmp_path):
     svc, _ = make_service(tmp_path)
-    labels = dict((name, label) for label, name in svc.model_choices("nlu"))
-    assert "non disponible" in labels["nlu-scratch"]
+    # stt-scratch : non implémenté tant que l'étape 7 n'a pas produit de modèle (indépendant de la machine)
+    labels = dict((name, label) for label, name in svc.model_choices("stt"))
+    assert "non disponible" in labels["stt-scratch"]
+    assert "non disponible" not in labels["whisper-base"]
 
 
 # --------------------------------------------------------------- utilitaires

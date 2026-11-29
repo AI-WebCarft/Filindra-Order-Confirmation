@@ -74,6 +74,19 @@ def test_reserved_values_only_in_test(corpus):
     assert used_in_test & reserved
 
 
+def test_number_values_consistent_with_voice_pipeline(corpus):
+    """Régression : la valeur de référence d'un numéro doit être celle que produit la chaîne vocale."""
+    from voice_secretary.text.normalize import normalize_spoken_numbers
+    from voice_secretary.text.numbers import words_to_int
+    for recs in corpus.values():
+        for r in recs:
+            for s in r["slots"]:
+                if s["type"] == "numero_commande":
+                    spoken = normalize_spoken_numbers(s["text"]).replace(" ", "")
+                    expected = spoken if spoken.isdigit() else str(words_to_int(s["text"]))
+                    assert s["value"] == expected, (r["text"], s)
+
+
 def test_bio_consistent_with_slots(corpus):
     for recs in corpus.values():
         for r in recs:
@@ -94,6 +107,8 @@ def test_bio_consistent_with_slots(corpus):
 @pytest.mark.parametrize("slot,text,value", [
     ("numero_commande", "mille quarante deux", "1042"), ("numero_commande", "#1042", "1042"),
     ("numero_commande", "1 042", "1042"), ("code_postal", "20 250", "20250"),
+    ("numero_commande", "2000 559", "2559"),        # forme « STT » de deux mille cinq cent cinquante-neuf
+    ("numero_commande", "1000 42", "1042"), ("code_postal", "75 011", "75011"),
     ("code_postal", "vingt mille deux cent cinquante", "20250"), ("code_postal", "dix mille", "10000"),
     ("champ", "l'horaire de livraison", "créneau"), ("champ", "mon adresse", "adresse"),
     ("champ", "la quantité commandée", "quantité"), ("champ", "le prix", None),

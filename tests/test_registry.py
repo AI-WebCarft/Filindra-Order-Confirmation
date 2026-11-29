@@ -33,10 +33,10 @@ def test_unknown_model():
 
 
 def test_planned_but_not_implemented_model():
-    # Le STT scratch n'est implémenté qu'à l'étape 7.
-    assert not registry.is_available("stt", "stt-scratch")
-    with pytest.raises(ModelNotAvailableError, match="étape 7"):
-        registry.create("stt", "stt-scratch")
+    # Le TTS scratch n'est implémenté qu'à l'étape 8.
+    assert not registry.is_available("tts", "tts-scratch")
+    with pytest.raises(ModelNotAvailableError, match="étape 8"):
+        registry.create("tts", "tts-scratch")
 
 
 def test_pretrained_models_implemented():

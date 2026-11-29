@@ -137,6 +137,44 @@ class VoiceSecretaryService:
             warnings.append(f"Synthèse vocale indisponible : {result.tts_error}")
         return self._view(session, result, result.reply_audio, result.reply_sr, warnings, turn.reply)
 
+    # ------------------------------------------------------------------ comparaison en direct
+    def compare_nlu(self, text: str, model_names: list[str]) -> list[dict]:
+        """Même phrase, plusieurs modèles de compréhension : proposition, décision Python, latence.
+        Chaque modèle est évalué sur une session neuve (base en mémoire), sans rien modifier ailleurs."""
+        import time
+
+        from voice_secretary.nlu.schema import NLUFormatError
+
+        rows = []
+        for name in model_names:
+            try:
+                model, warning = self.get_model("nlu", name)
+            except registry.ModelNotAvailableError as exc:
+                rows.append({"modele": name, "erreur": str(exc)})
+                continue
+            session = self.new_session()
+            t0 = time.perf_counter()
+            try:
+                proposal = model.understand(text, session.state)
+                error = None
+            except NLUFormatError as exc:
+                proposal, error = None, str(exc)
+            latency = time.perf_counter() - t0
+            decision = session.policy.handle(proposal, session.state) if proposal else None
+            rows.append({
+                "modele": model.name,
+                "demande": name,
+                "avertissement": warning,
+                "intention": proposal.intent.value if proposal else None,
+                "slots": {k.value: v for k, v in proposal.slots.items()} if proposal else {},
+                "confiance": proposal.confidence if proposal else None,
+                "decision_python": decision.kind.value if decision else "reformuler",
+                "erreur": error,
+                "latence_s": round(latency, 3),
+            })
+            session.store.close()
+        return rows
+
     # ------------------------------------------------------------------ affichage
     def _view(self, session: Session, result: PipelineResult | None, audio, sr, warnings, reply) -> dict:
         state = session.state

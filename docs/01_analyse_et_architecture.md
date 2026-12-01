@@ -27,6 +27,22 @@ Limites à documenter :
 - **FLEURS** : 852 transcriptions contiennent des chiffres (d'où la normalisation commune du §5.2) ; 17 lignes ont des métadonnées strictement identiques (doublons d'audio non vérifiés) ; `genre` : 1 = femme, 0 = homme (déduit des effectifs de l'API).
 - **Alphabet du STT scratch** : quelques caractères rares sont perdus (í, á, õ, ã, ², chiffres des nombres > 999 999…), moins de 60 occurrences au total.
 
+### Correction du 01/12/2026 – SIWIS (remplace les mentions antérieures)
+Index du ZIP, README, listes et quelques textes lus par plages HTTP (4,42 Mo, **aucun audio**) ; API DataShare pour la taille et le MD5.
+
+| Point | Constat | Statut |
+|---|---|---|
+| ZIP | 2 868 830 753 octets (2,67 Gio, soit 2,87 Go), MD5 publié `4328f1e7b731fc6dd0654947221d1a18`, lecture par plages possible | ✅ vérifié |
+| Style neutre | partie 1 : 4 500 `parl` ; partie 2 : 3 500 `book`, 75 `siwis`, 100 `sus`. Total **8 175** | ✅ vérifié |
+| Exclus | partie 3 (1 575, **tous `emph`**), partie 4 (chapitre non segmenté), partie 5 (`expr`, autre locuteur), `__MACOSX` | ✅ vérifié |
+| Textes | un `.txt` par WAV, même chemin ; UTF-8 sur 6 échantillons (apostrophes ’, « », espaces insécables) | ✅ / 🟦 échantillon |
+| Durée neutre | ≈ 9,17 h ; ≤ 10 s : **8 040 segments, ≈ 8,77 h** (135 `book` écartés) | 🟦 estimé par la taille des fichiers, à mesurer sur Colab |
+| Découpage train/dev/test | **absent** : le README l'annonce, mais `lists/` ne contient que `*_all.list` par partie | ✅ vérifié |
+
+**Écart proposé, à valider par l'équipe** : sans liste officielle, découpage propre au projet, par type, graine 42, 2,5 % dev et 2,5 % test (≈ 0,22 h chacun, ≈ 8,3 h de train). Deux textes égaux à la casse, aux accents et à la ponctuation près restent dans le même split. Aucun résultat ne peut être présenté comme obtenu sur « le test officiel SIWIS ».
+
+**Stockage** : FLAC 22,05 kHz mono 16 bits regroupés par 500 dans des fichiers Parquet (au lieu de ≈ 8 000 petits fichiers sur Drive).
+
 ### Correction du 01/12/2026 – sélection MLS (remplace les mentions antérieures)
 - **Erreur corrigée** : il avait été supposé, à tort, que les lignes MLS étaient triées par locuteur. Vérifié sur l'API Hugging Face (13 positions) : elles ne sont **ni triées ni groupées** (le locuteur 12709 apparaît vers les lignes 40 000 et 258 190). L'ancien notebook 03 se serait arrêté. Il n'a jamais été exécuté sur les données MLS.
 - **Autres affirmations fausses corrigées** : la « méthode en deux passes » citée comme repli n'existait pas ; la suppression ne retirait qu'un lien du cache (≈ 17 Go se seraient accumulés) ; la reprise ne sautait pas les fichiers terminés.
@@ -312,7 +328,7 @@ Métriques : précision d'intention, F1 des slots, taux de trame exacte (intenti
   - Durée **estimée à ≈ 9h10 avec silences / ≈ 8h37 sans silences**. C'est une **estimation** obtenue en additionnant les lignes du tableau officiel de l'Overview.pdf (§4.2 d).
   - Elle reste provisoire tant que la correspondance réelle entre fichiers et sous-ensembles et le contenu de `lists/` n'ont pas été vérifiés (Partie 6, n° 12). La durée retenue sera celle mesurée sur les fichiers.
   - Exclus : phrases emphatiques (`emph`), chapitre non segmenté (`chap`), toute partie enregistrée par un autre locuteur, segments de plus de 10 s.
-  - Découpage : listes train/dev/test fournies dans `lists/`.
+  - Découpage : propre au projet (SIWIS n'en fournit pas, correction du 01/12/2026).
 - **Audio** : origine **44,1 kHz mono 16 bits** (vérifié, Overview.pdf), rééchantillonné à **22,05 kHz** (facteur exact de 2).
 - **Entrée texte** : caractères normalisés (minuscules, nombres écrits en toutes lettres). L'option phonèmes via espeak-ng n'est testée que si les caractères échouent.
 - **Modèle** : VITS **initialisé aléatoirement** (« from scratch » = poids appris de zéro), configuration réduite. On réutilise une implémentation existante (recette VITS de `coqui-tts`, fork maintenu par Idiap). Le rapport le précise.
@@ -629,7 +645,7 @@ Estimation de contrôle : 258 213 × 14,97 s ≈ 1 074 h, cohérent avec les 1 0
 | Enregistrement | Locutrice professionnelle française, micro Studio Projects B1, traitement Adobe Audition. Segmentation sur les longs silences, avec de courts silences gardés avant et après la parole | Overview.pdf, §3–4 |
 | Accès | Téléchargement direct, sans inscription | page DataShare |
 | Fichiers | `SiwisFrenchSpeechSynthesisDatabase.zip` **2,67 Go**, `Overview.pdf` 123 Ko, `README.txt` 2 Ko | page DataShare |
-| Structure | `wavs/`, `text/` (`.txt` par audio), `lists/` (**découpages train/dev/test recommandés**), `labs/` + `emph_labs/` (labels HTS alignés), `other/` | README.txt |
+| Structure | `wavs/`, `text/` (`.txt` par audio), `lists/` (~~découpages train/dev/test recommandés~~ : annoncés par le README mais absents, correction du 01/12/2026), `labs/` + `emph_labs/` (labels HTS alignés), `other/` | README.txt |
 | Nommage | `[style]_[type]_[session]_[id].[ext]`, style ∈ {`neut`, `emph`, `expr`}, type ∈ {`parl`, `book`, `siwis`, `sus`, `chap`} | README.txt |
 | Défaut connu | « c'est » parfois étiqueté [k] au lieu de [s] dans les labels (sans impact si on utilise les caractères) | README.txt |
 
@@ -646,7 +662,7 @@ Estimation de contrôle : 258 213 × 14,97 s ≈ 1 074 h, cohérent avec les 1 0
 ➡️ **Action recommandée**
 - **Télécharger le ZIP complet (2,67 Go) sur le disque Colab** : le dataset n'est distribué qu'en un seul ZIP, et l'extraction partielle à distance n'est pas vérifiée. Ensuite, lire la liste des fichiers, extraire **uniquement** le style neutre retenu, puis **supprimer le ZIP**.
 - Rééchantillonner de 44,1 à 22,05 kHz et stocker le sous-ensemble préparé en FLAC sur Drive (≈ 1 Go, **estimation provisoire**, §4.5). Le manifest va sur GitHub.
-- Adapté au VITS réduit : une seule locutrice, qualité studio, découpage fourni. Environ 9 h de parole neutre (**estimation**) est la limite basse pour VITS, ce qui confirme le périmètre réduit du §2.8.
+- Adapté au VITS réduit : une seule locutrice, qualité studio. Environ 9 h de parole neutre (**estimation**) est la limite basse pour VITS, ce qui confirme le périmètre réduit du §2.8.
 
 #### e) Corpus NLU e-commerce – à créer (§4.3)
 
@@ -801,7 +817,7 @@ Où l'attribution apparaît : `README.md` du dépôt (section « Données et lic
 | Common Voice FR (plan A uniquement) | sous-ensemble du `train` officiel | échantillon du `dev` officiel | échantillon de 2 000 clips du `test` officiel (**test complémentaire**) | Découpages officiels, sans locuteur commun **à confirmer** (§4.2 b) |
 | MLS French (plan B uniquement) | sous-ensemble équilibré par locuteur du `train` officiel (§4.2 b) | `dev` officiel (2 416 énoncés) | `test` officiel (2 426 énoncés, **test complémentaire**) | Découpages officiels MLS : **aucun locuteur commun** entre train, dev et test (vérifié dans `metainfo.txt`) |
 | FLEURS fr_fr | `train` | `validation` | `test` (**benchmark commun**) | Découpages officiels |
-| SIWIS | `lists/` train | `lists/` dev | `lists/` test | Liste officielle. Phrases de test jamais vues |
+| SIWIS | 95 % | 2,5 % | 2,5 % | Découpage **propre au projet** (aucune liste officielle), par type, graine 42. Phrases de test jamais vues |
 | Audio de l'équipe | – | – | 100 % | Jamais utilisé pour l'entraînement |
 
 - Toutes les listes sont générées une seule fois (graine 42), puis enregistrées avec leur empreinte SHA-256 dans `data/manifests/`.
@@ -869,7 +885,7 @@ Rien dans ce tableau ne bloque l'étape 0. Chaque point a une méthode de vérif
 | 9 | ~~MLS : durée de transfert des 16,91 Go du train~~ | – | Extraction terminée (34/34) | ✅ 01/12/2026 |
 | 10 | MLS : lecture des colonnes à distance (passe 1) | Sans effet : les index sont terminés | Sortie de la section 3 non transmise | sans objet |
 | 11 | ~~MLS : durée exacte retenue après application du plafond~~ | – | **48,22 h** (recalculé) | ✅ 01/12/2026 |
-| 12 | SIWIS : correspondance fichiers ↔ sous-ensembles, contenu de `lists/`, encodage du texte. **La durée du sous-ensemble neutre (≈ 9h10 / 8h37) reste une estimation** tirée du tableau de l'Overview | Ajustement du sous-ensemble TTS et du budget Drive | Liste des fichiers du ZIP + `soundfile.info` + lecture d'échantillons, sur Colab | Étape 5 |
+| 12 | SIWIS : ~~correspondance fichiers ↔ sous-ensembles, contenu de `lists/`~~ (✅ 01/12/2026). Reste : **durée mesurée et encodage de tous les textes** | Durée TTS exacte | Exécution du notebook 05 (arrêt au moindre écart) | Étape 5 |
 | 13 | FLEURS `fr_fr` : nombre de locuteurs et shards | Faible | API `datasets-server`, `list_repo_files` | Étape 5 |
 | 14 | **Tailles réelles des fichiers audio préparés et des checkpoints** (budget Drive provisoire) | Réduction d'heures d'audio ou de checkpoints conservés ; la marge de 4,6 Go n'est pas touchée | Mesure après la première préparation et le premier checkpoint de chaque modèle | Étapes 5 à 8 |
 | 15 | Espace réellement libre sur le compte Google du projet (**15 Go requis**) | Compte vide à créer, ou réduction de l'enveloppe STT | Page de stockage du compte | Avant l'étape 5 |

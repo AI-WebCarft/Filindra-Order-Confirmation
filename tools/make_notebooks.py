@@ -82,6 +82,13 @@ MLS_MODULES = [
     "voice_secretary/data_prep/mls_extract.py",
 ]
 
+SIWIS_MODULES = [
+    "voice_secretary/__init__.py",
+    "voice_secretary/data_prep/__init__.py",
+    "voice_secretary/data_prep/mls_extract.py",
+    "voice_secretary/data_prep/siwis.py",
+]
+
 NB03 = [
     md(r'''
 # 03 – Préparation des données STT (FLEURS + MLS French, plan B)
@@ -250,116 +257,37 @@ NB05 = [
     md(r'''
 # 05 – Préparation des données TTS (SIWIS, sous-ensemble neutre)
 
-**⚠️ Seuil d'approbation** : téléchargement du ZIP officiel de **2,67 Go** depuis Edinburgh DataShare sur le disque de Colab.
+**⚠️ Seuil d'approbation** : téléchargement du ZIP officiel (**2 868 830 753 octets**, soit 2,67 Gio) depuis Edinburgh DataShare sur le disque de Colab. Aucun GPU.
 Références : §2.8, §4.2 d, §4.5. Licence CC BY 4.0 (attribution §4.6).
 
-Étapes : liste des fichiers du ZIP **sans extraire** → vérification de la correspondance parties ↔ styles et du contenu de `lists/` → extraction du seul style neutre → contrôle des formats (44,1 kHz mono 16 bits attendus) → rééchantillonnage 22,05 kHz en FLAC sur Drive → manifest. Le ZIP est supprimé à la fin.
+1. Téléchargement repris en cas de coupure réseau ; **taille et MD5 officiels** vérifiés.
+2. Inventaire strict : parties 1 et 2, style neutre, 8 175 enregistrements. Format 44,1 kHz mono 16 bits imposé.
+3. Segments ≤ 10 s, découpage train/dev/test propre au projet (graine 42 ; SIWIS n'en fournit pas).
+4. FLAC 22,05 kHz mono 16 bits, groupé par 500 dans des fichiers Parquet sur Drive.
+5. Relecture complète depuis Drive. Le ZIP temporaire n'est supprimé qu'après.
+
+**Session coupée ?** Refaire « Tout exécuter » : les parts terminées sont vérifiées puis sautées (le ZIP est retéléchargé s'il en manque).
+**Erreur affichée ?** Ne pas contourner : copier le message.
 '''),
     code(COMMON_SETUP),
+    code("!pip -q install soundfile librosa soxr pyarrow"),
+    embed_modules(SIWIS_MODULES),
     code(r'''
-!pip -q install soundfile librosa
-import re, zipfile, soundfile as sf, librosa, numpy as np, pandas as pd, requests
-HANDLE = "https://datashare.ed.ac.uk/handle/10283/2353"
-html = requests.get(HANDLE, timeout=60).text
-links = sorted(set(re.findall(r'href="([^"]+)"[^>]*>[^<]*SiwisFrenchSpeechSynthesisDatabase\.zip', html)))
-print(links)   # si vide : copier à la main le lien de téléchargement du ZIP depuis la page DataShare
+from voice_secretary.data_prep import siwis
+assert drive_usage_gb() + 1.0 <= 10.4, "Budget Drive (§4.5) dépassé : s'arrêter et le signaler"
+OUT, SIWIS_MAN = DRIVE / "data" / "siwis_neut_22k", MANIFESTS / "siwis"
+summary = siwis.prepare(OUT, SIWIS_MAN, LOCAL / "siwis")
+print(json.dumps(summary, ensure_ascii=False, indent=1))
+print(f"Drive : {drive_usage_gb():.2f} Go")
 '''),
+    md("## Écoute de contrôle (à noter dans le compte rendu : texte et audio correspondent-ils ?)"),
     code(r'''
-ZIP_URL = links[0] if links else "COLLER_ICI_LE_LIEN_DU_ZIP"
-ZIP_URL = ZIP_URL if ZIP_URL.startswith("http") else "https://datashare.ed.ac.uk" + ZIP_URL
-ZIP = LOCAL / "siwis.zip"
-if not ZIP.exists():
-    with requests.get(ZIP_URL, stream=True, timeout=120) as r:       # téléchargement en flux
-        r.raise_for_status()
-        with open(ZIP, "wb") as f:
-            for chunk in r.iter_content(1 << 22):
-                f.write(chunk)
-size_gb = ZIP.stat().st_size / 1e9
-print(f"{size_gb:.2f} Go (attendu : 2,67 Go)")
-assert 2.5 < size_gb < 2.8, "taille inattendue : vérifier le lien"
-'''),
-    md("## 1. Inventaire du ZIP sans extraction (incertitudes n° 12 – Partie 6)"),
-    code(r'''
-z = zipfile.ZipFile(ZIP)
-names = z.namelist()
-wavs = [n for n in names if n.endswith(".wav")]
-print(len(names), "fichiers,", len(wavs), "wav")
-# Arborescence réelle (les noms de dossiers ne sont pas encore vérifiés : on les affiche d'abord)
-dirs = pd.Series([n.rsplit("/", 1)[0] for n in names if "/" in n]).value_counts()
-print(dirs.head(30))
-inv = pd.DataFrame({"chemin": wavs})
-inv["fichier"] = inv.chemin.str.rsplit("/", n=1).str[-1]
-inv["partie"] = inv.chemin.str.extract(r"(?i)part[_ ]?(\d)")[0]
-inv["style"] = inv.fichier.str.extract(r"^(neut|emph|expr)_")[0]
-inv["type"] = inv.fichier.str.extract(r"^(?:neut|emph|expr)_(parl|book|siwis|sus|chap)")[0]
-print(inv.groupby(["partie", "style", "type"], dropna=False).size())
-lists = [n for n in names if "/lists/" in n and not n.endswith("/")]
-print(lists)
-'''),
-    code(r'''
-# Contenu des listes officielles train/dev/test
-def read_list(name):
-    return [l.strip() for l in z.read(name).decode("utf-8", "replace").splitlines() if l.strip()]
-official = {Path(n).stem: read_list(n) for n in lists}
-for k, v in official.items():
-    print(k, len(v), v[:3])
-'''),
-    md("## 2. Extraction du style neutre (parties 1 à 3) et contrôle des formats"),
-    code(r'''
-neutral = inv[(inv["style"] == "neut") & (inv["type"] != "chap")]
-if inv["partie"].notna().any():
-    neutral = neutral[neutral["partie"].isin(["1", "2", "3"])]   # partie 5 = autre locuteur (README)
-else:
-    print("⚠️ Parties non détectées dans les chemins : vérifier à la main qu'aucun fichier de la partie 5 "
-          "(autre locuteur) n'est inclus avant de continuer.")
-assert len(neutral) > 0, "Sous-ensemble neutre vide : adapter les filtres à l'arborescence affichée ci-dessus"
-print(len(neutral), "fichiers neutres retenus")
-SRC = LOCAL / "siwis_neut"
-for n in neutral.chemin:
-    z.extract(n, SRC)
-infos = [sf.info(str(SRC / n)) for n in neutral.chemin]
-fmt = pd.Series([(i.samplerate, i.channels, i.subtype) for i in infos]).value_counts()
-print(fmt)                                    # attendu : (44100, 1, 'PCM_16')
-neutral = neutral.assign(duree_s=[i.duration for i in infos])
-print(f"Durée neutre : {neutral.duree_s.sum() / 3600:.2f} h (estimation officielle ≈ 9h10)")
-'''),
-    code(r'''
-# Texte associé (encodage à vérifier : UTF-8 puis Latin-1)
-# Les .txt sont retrouvés par NOM de fichier (le chemin exact du dossier texte n'est pas supposé)
-txt_by_stem = {Path(n).stem: n for n in names if n.endswith(".txt") and "/lists/" not in n}
-missing = [p for p in neutral.chemin if Path(p).stem not in txt_by_stem]
-print(f"{len(missing)} wav sans texte associé (exclus)", missing[:3])
-neutral = neutral[[Path(p).stem in txt_by_stem for p in neutral.chemin]]
-def read_text(wav_path):
-    raw = z.read(txt_by_stem[Path(wav_path).stem])
-    for enc in ("utf-8", "latin-1"):
-        try:
-            return raw.decode(enc).strip(), enc
-        except UnicodeDecodeError:
-            pass
-neutral[["texte", "encodage"]] = [read_text(p) for p in neutral.chemin]
-print(neutral.encodage.value_counts())
-neutral = neutral[neutral.duree_s <= 10.0]       # segments ≤ 10 s (§2.8)
-print(len(neutral), "segments ≤ 10 s,", f"{neutral.duree_s.sum() / 3600:.2f} h")
-'''),
-    md("## 3. Rééchantillonnage 22,05 kHz → FLAC sur Drive, manifest, suppression du ZIP"),
-    code(r'''
-OUT = DRIVE / "data" / "siwis_neut_22k"
-OUT.mkdir(parents=True, exist_ok=True)
-for p in neutral.chemin:
-    y, sr = sf.read(str(SRC / p))
-    y = librosa.resample(y.astype(np.float32), orig_sr=sr, target_sr=22050)
-    sf.write(str(OUT / (Path(p).stem + ".flac")), y, 22050, subtype="PCM_16")
-def split_of(stem):
-    for k, v in official.items():
-        if any(stem in x for x in v):
-            return k
-    return "hors_liste"
-neutral["split_officiel"] = [split_of(Path(p).stem) for p in neutral.chemin]
-(MANIFESTS / "siwis").mkdir(exist_ok=True)
-neutral.drop(columns=["chemin"]).to_csv(MANIFESTS / "siwis" / "siwis_neut_manifest.csv", index=False)
-print(neutral.split_officiel.value_counts(), f"Drive : {drive_usage_gb():.2f} Go")
-ZIP.unlink(); shutil.rmtree(SRC)
+import pyarrow.parquet as pq
+from IPython.display import Audio, display
+for part in sorted(OUT.glob("*.parquet"))[::6]:
+    row = pq.read_table(part).slice(0, 1).to_pylist()[0]
+    print(row["id"], "|", row["split"], "|", row["texte"])
+    display(Audio(data=row["audio"]))
 '''),
 ]
 
@@ -473,7 +401,8 @@ def main() -> None:
     NB_DIR.mkdir(exist_ok=True)
     for name, cells in (("03_stt_data_prep.ipynb", NB03), ("04_stt_scratch_train.ipynb", NB04),
                         ("05_tts_data_prep.ipynb", NB05)):
-        (NB_DIR / name).write_text(json.dumps(notebook(cells), ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+        (NB_DIR / name).write_text(json.dumps(notebook(cells), ensure_ascii=False, indent=1) + "\n", encoding="utf-8",
+                                   newline="\n")
         print("écrit :", NB_DIR / name)
 
 

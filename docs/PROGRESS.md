@@ -58,13 +58,14 @@ Réalisé sans aucun téléchargement de données audio :
 - **MLS plan B** : sélection sur métadonnées (`tools/mls_select_plan_b.py`) → 142 locuteurs (80 F / 62 M), 190 unités, ≈ 48,3 h estimées après plafond de 45 min. Logique testée (`data_prep/mls_selection.py`, `mls_extract.py`) et recopiée à l'identique dans le notebook.
 - **Correction du 01/12/2026** : l'ancien notebook 03 supposait des lignes MLS triées par locuteur, ce qui est faux ; ses tests utilisaient des données inventées triées. Réécrit en deux passes. Les tests exécutent maintenant les vraies cellules du notebook sur des lignes mélangées, avec coupure de session, et échouent sur l'ancien notebook. Détail : journal de l'architecture.
 - **Notebook 03 exécuté le 01/12/2026, manifests vérifiés** (`tests/test_step5_manifests.py`) : 34/34 fichiers, 11 578 segments, 48,22 h, 142 locuteurs (80 F / 62 M), plafond respecté, SHA-256 sources identiques à Hugging Face, tailles conformes sur Drive. Décodage Opus 16 kHz mono : rapporté par l'équipe. Détail et limites : architecture, « Résultats de l'étape 5, partie STT ».
-- Encore non vérifié : notebook 05, jamais testé sur le vrai ZIP SIWIS.
+- **Notebook 05 réécrit le 01/12/2026, non exécuté sur Colab** (`data_prep/siwis.py`, `tests/test_siwis.py`). L'ancien ne pouvait pas fonctionner : lien jamais trouvé, taille attendue fausse (il aurait refusé le vrai ZIP), listes train/dev/test inexistantes, écritures non atomiques, formats non imposés. Les vraies cellules sont exécutées en test sur un ZIP et un serveur HTTP locaux ; l'inventaire est comparé au vrai index du ZIP.
+- **À valider par l'équipe** : découpage SIWIS propre au projet (architecture, « Correction du 01/12/2026 – SIWIS »).
 - Notebook 04 : les 2 segments dev dont le texte figure dans train ne sont pas dans son tirage actuel (150 segments, graine 42). Les exclure explicitement par sécurité lors de sa relecture.
-- **Notebooks Colab** (03 exécuté le 01/12/2026 ; 04 et 05 non exécutés) : `notebooks/03_stt_data_prep.ipynb` (FLEURS + MLS plan B + test Opus) et `05_tts_data_prep.ipynb` (SIWIS : inventaire du ZIP, style neutre, contrôle des formats, 22,05 kHz). Générés par `tools/make_notebooks.py`.
+- **Notebooks Colab** (03 exécuté le 01/12/2026 ; 04 et 05 non exécutés) : `notebooks/03_stt_data_prep.ipynb` (FLEURS + MLS plan B + test Opus) et `05_tts_data_prep.ipynb` (SIWIS : ZIP vérifié par MD5, style neutre, formats imposés, FLAC 22,05 kHz). Générés par `tools/make_notebooks.py`.
 - **Enregistrements de l'équipe** : `app/record_eval.py` (code pseudonyme, consentement obligatoire, WAV 16 kHz) + `docs/consentement_enregistrement.md`. Les WAV sont exclus de Git par défaut.
 
 Reste à faire (votre intervention) :
-1. ~~Téléchargements STT (notebook 03)~~ : fait. Reste le notebook 05 (SIWIS, 2,67 Go), à relire avant exécution.
+1. ~~Téléchargements STT (notebook 03)~~ : fait. Reste le notebook 05 (SIWIS, 2,87 Go) : relu ; valider le découpage, remplacer le notebook sur Drive, puis l'exécuter.
 2. Porte de décision Common Voice (§4.2 b) : compte MDC et lecture des conditions. Sans cela → plan B (déjà prêt).
 3. Rédaction de `test_humain.jsonl` (~300 phrases) par des membres qui n'ont pas lu les gabarits.
 4. Enregistrements de l'équipe (≥ 4 voix, consentement signé).
@@ -126,7 +127,7 @@ Lecture :
 ## Seuils d'approbation et blocages
 | Sujet | Statut | Ce qu'il faut de votre part |
 |---|---|---|
-| Téléchargements de datasets | ✅ FLEURS et MLS terminés et vérifiés (01/12/2026). SIWIS approuvé, **notebook 05 pas encore exécuté** | Attendre la relecture du notebook 05 |
+| Téléchargements de datasets | ✅ FLEURS et MLS terminés et vérifiés (01/12/2026). SIWIS approuvé, **notebook 05 pas encore exécuté** | Valider le découpage SIWIS, remplacer le notebook 05 sur Drive, l'exécuter |
 | Compte Mozilla Data Collective (Common Voice) | en attente | Lecture et acceptation des conditions par l'équipe |
 | Entraînements GPU (étapes 7 et 8 ; l'étape 6 a été entraînée sur CPU) | en attente | Accord pour lancer sur Colab |
 | Étape 8 (TTS scratch) | **bloquée** | Date limite à fixer |

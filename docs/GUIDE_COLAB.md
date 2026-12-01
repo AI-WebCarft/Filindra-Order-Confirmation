@@ -42,24 +42,26 @@ Durée totale estimée : **1 à 2 h** (davantage si la lecture distante est impo
 
 ## 3. Notebook 05 – TTS (SIWIS)
 
-> ⛔ **Ne pas exécuter avant sa relecture** : jamais testé sur le vrai ZIP.
+> ⚠️ **Version du 01/12/2026 uniquement** : l'ancienne version ne fonctionne pas. Remplacer d'abord `VoiceSecretary/notebooks/05_tts_data_prep.ipynb` sur Drive. Ne rien lancer avant d'avoir validé le découpage (architecture, « Correction du 01/12/2026 – SIWIS »).
 
-1. Ouvrir `VoiceSecretary/notebooks/05_tts_data_prep.ipynb` de la même façon. **Tout exécuter**.
-2. Si la cellule 3 affiche `[]` (lien du ZIP non trouvé automatiquement) :
-   - ouvrir <https://datashare.ed.ac.uk/handle/10283/2353> ;
-   - clic droit sur `SiwisFrenchSpeechSynthesisDatabase.zip` → copier l'adresse du lien ;
-   - la coller à la place de `COLLER_ICI_LE_LIEN_DU_ZIP` dans la cellule suivante ;
-   - relancer à partir de cette cellule.
-3. Le notebook affiche l'**arborescence réelle du ZIP** et les formats audio (attendus : 44,1 kHz, mono, 16 bits). S'il signale « Parties non détectées », s'arrêter et m'envoyer l'affichage.
+1. Ouvrir `VoiceSecretary/notebooks/05_tts_data_prep.ipynb` de la même façon, sans GPU. **Exécution → Tout exécuter**. Aucun lien à coller.
+2. Ce qui se passe :
+   - téléchargement du ZIP (2,87 Go) sur le disque Colab, repris après une coupure réseau ; taille et MD5 officiels vérifiés ;
+   - contrôle de tous les enregistrements neutres (8 175, 44,1 kHz mono 16 bits) et de leurs textes ;
+   - conversion en FLAC 22,05 kHz, par parts de 500, sur Drive (≈ 1 Go estimé) ;
+   - relecture complète depuis Drive, puis suppression du ZIP temporaire.
+3. **Si la session est coupée** : refaire « Tout exécuter ». Les parts terminées sont vérifiées puis sautées ; le ZIP est retéléchargé s'il manque des parts.
+4. **Si une erreur s'affiche** : ne pas contourner, copier le message et me l'envoyer.
+5. À la fin : m'envoyer le résumé affiché, et écouter les quelques extraits (texte et audio correspondent-ils ?).
 
 ## 4. Me renvoyer les résultats (petits fichiers texte uniquement)
 
 À la fin, dans Drive, télécharger le dossier **`VoiceSecretary/manifests`** (quelques Mo, sans audio) et le copier par-dessus `data/manifests/` dans le dépôt local. Il contiendra notamment :
 - `fleurs/fleurs_fr_fr.csv`
 - `mls_plan_b/` : `segments_selectionnes.csv`, `shards.csv`, `totaux_par_locuteur.csv`, `RESUME.md`, `dev_manifest.csv`, `test_manifest.csv`
-- `siwis/siwis_neut_manifest.csv`
+- `siwis/` : `siwis_neut_manifest.csv`, `siwis_neut_manifest.json`, `RESUME.json`, `parts/`
 
-Copiez aussi les **sorties affichées** par les sections « Décodage Opus » (03) et « Inventaire du ZIP » (05). Je mettrai alors à jour la documentation (incertitudes résolues, durées mesurées, budget Drive réel) et je versionnerai les manifests.
+Copiez aussi les **sorties affichées** par les sections « Décodage Opus » (03) et le résumé final (05). Je mettrai alors à jour la documentation (incertitudes résolues, durées mesurées, budget Drive réel) et je versionnerai les manifests.
 
 **Ne pas** télécharger l'audio (`VoiceSecretary/data/`) sur le PC : il reste sur Drive (§4.1).
 

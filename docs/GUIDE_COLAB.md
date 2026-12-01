@@ -54,6 +54,15 @@ Durée totale estimée : **1 à 2 h** (davantage si la lecture distante est impo
 4. **Si une erreur s'affiche** : ne pas contourner, copier le message et me l'envoyer.
 5. À la fin : m'envoyer le résumé affiché, et écouter les quelques extraits (texte et audio correspondent-ils ?).
 
+### Accès refusé (HTTP 403 ou autre 4xx)
+
+Constat du 01/12/2026 : 403 depuis Colab, alors que la même requête (URL, en-têtes, code) est acceptée depuis le PC (206/200, 4 octets lus). Cause **probable, non prouvée** : filtrage du réseau de Colab par DataShare. **Ne pas** changer de User-Agent, passer par un VPN/proxy, recréer des sessions en boucle ni utiliser un miroir.
+
+1. Remplacer le notebook 05 sur Drive, **redémarrer la session** (Exécution → Redémarrer la session), puis « Tout exécuter » **une seule fois**. En cas de refus, il s'arrête après une requête et affiche un diagnostic : me l'envoyer.
+2. Si le refus persiste, deux voies autorisées :
+   - **A – Demander à DataShare** (contact du site) si le téléchargement automatisé depuis Google Colab est permis.
+   - **B – Dépôt manuel** (à approuver : 2,87 Go transitent par un ordinateur) : télécharger le ZIP dans un navigateur depuis <https://datashare.ed.ac.uk/handle/10283/2353>, puis le déposer dans `VoiceSecretary/depot/SiwisFrenchSpeechSynthesisDatabase.zip` (nom exact). Le notebook l'utilise sans réseau, après contrôle de la taille et du MD5. Prévoir **4,4 Go libres** sur Drive (2,87 + 1,5). Le notebook ne supprime jamais ce dépôt : le supprimer à la main après vérification du résultat.
+
 ## 4. Me renvoyer les résultats (petits fichiers texte uniquement)
 
 À la fin, dans Drive, télécharger le dossier **`VoiceSecretary/manifests`** (quelques Mo, sans audio) et le copier par-dessus `data/manifests/` dans le dépôt local. Il contiendra notamment :

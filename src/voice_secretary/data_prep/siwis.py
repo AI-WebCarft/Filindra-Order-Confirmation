@@ -15,6 +15,8 @@ import re
 import shutil
 import time
 import unicodedata
+import urllib.error
+import urllib.parse
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -42,6 +44,39 @@ def _md5(path: Path) -> str:
     return h.hexdigest()
 
 
+class AccessRefused(RuntimeError):
+    """Refus du serveur : on n'insiste pas et on ne contourne pas (pas un OSError, donc jamais relancé)."""
+
+
+class _SameHost(urllib.request.HTTPRedirectHandler):
+    """Les redirections de DataShare restent sur le même serveur ; toute autre destination est refusée."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        old, new = urllib.parse.urlsplit(req.full_url), urllib.parse.urlsplit(newurl)
+        if (new.scheme, new.netloc) != (old.scheme, old.netloc):
+            raise AccessRefused(f"Redirection vers un autre serveur refusée : {new.scheme}://{new.netloc}")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def _open(req):
+    """Ouvre l'URL. Réponse 4xx (sauf 408) → arrêt immédiat avec diagnostic, sans cookie ni jeton."""
+    try:
+        return urllib.request.build_opener(_SameHost).open(req, timeout=120)
+    except urllib.error.HTTPError as exc:
+        with exc:
+            if exc.code >= 500 or exc.code == 408:
+                raise OSError(f"HTTP {exc.code} {exc.reason}") from None
+            try:
+                body = " ".join(exc.read(2000).decode("utf-8", "replace").split())[:300]
+            except OSError:
+                body = ""
+            shown = {k: exc.headers[k] for k in ("Server", "Via", "Content-Type", "Retry-After", "X-RateLimit-Limit",
+                                                 "X-RateLimit-Remaining") if exc.headers.get(k)}
+            raise AccessRefused(f"HTTP {exc.code} {exc.reason} – arrêt immédiat, aucune relance.\n"
+                                f"URL finale : {exc.url}\nEn-têtes : {shown}\nRéponse : {body}\n"
+                                "Ne pas contourner : suivre « Accès refusé » dans docs/GUIDE_COLAB.md.") from None
+
+
 def _fetch(url: str, partial: Path, size: int) -> None:
     """Complète `partial`. Un serveur qui ignore la reprise fait repartir de zéro."""
     done = partial.stat().st_size if partial.exists() else 0
@@ -53,7 +88,7 @@ def _fetch(url: str, partial: Path, size: int) -> None:
     req = urllib.request.Request(url, headers={"User-Agent": "dataset-download"})
     if done:
         req.add_header("Range", f"bytes={done}-")
-    with urllib.request.urlopen(req, timeout=120) as r:
+    with _open(req) as r:
         if r.status == 206:
             if r.headers.get("Content-Range") != f"bytes {done}-{size - 1}/{size}":
                 raise ValueError(f"Reprise incohérente : {r.headers.get('Content-Range')}")
@@ -78,7 +113,9 @@ def download_zip(dst: Path, url: str = ZIP_URL, size: int = ZIP_BYTES, md5: str 
         dst.unlink()
     dst.parent.mkdir(parents=True, exist_ok=True)
     partial = dst.with_name(dst.name + ".partiel")
+    stalled = 0
     for i in range(attempts):
+        before = partial.stat().st_size if partial.exists() else 0
         try:
             _fetch(url, partial, size)
         except OSError as exc:                         # réseau : on reprend là où on s'est arrêté
@@ -86,12 +123,32 @@ def download_zip(dst: Path, url: str = ZIP_URL, size: int = ZIP_BYTES, md5: str 
         if partial.exists() and partial.stat().st_size == size:
             break
         log(f"tentative {i + 1}/{attempts} : {partial.stat().st_size if partial.exists() else 0} / {size} octets")
+        now = partial.stat().st_size if partial.exists() else 0
+        stalled = 0 if now > before else stalled + 1
+        if stalled == 5:
+            raise OSError("Téléchargement incomplet : 5 tentatives sans aucun progrès, réessayer plus tard")
         time.sleep(wait)
     else:
         raise OSError("Téléchargement incomplet : relancer la cellule (il reprendra)")
     if _md5(partial) != md5:
         partial.unlink()
         raise ValueError("MD5 différent de celui publié : fichier supprimé, relancer la cellule")
+    partial.replace(dst)
+    return dst
+
+
+def import_zip(src: Path, dst: Path, size: int = ZIP_BYTES, md5: str = ZIP_MD5) -> Path:
+    """ZIP officiel déposé à la main sur Drive : mêmes contrôles. Le dépôt n'est jamais modifié ni supprimé."""
+    if dst.exists() and dst.stat().st_size == size and _md5(dst) == md5:
+        return dst
+    if src.stat().st_size != size:
+        raise ValueError(f"{src} : {src.stat().st_size} octets au lieu de {size} (envoi incomplet ?)")
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    partial = dst.with_name(dst.name + ".depot")
+    shutil.copyfile(src, partial)
+    if _md5(partial) != md5:
+        partial.unlink()
+        raise ValueError(f"{src} : MD5 différent de celui publié par DataShare, fichier refusé")
     partial.replace(dst)
     return dst
 
@@ -306,7 +363,8 @@ def require_space(path: Path, need_gb: float) -> None:
 
 
 def prepare(out_dir: Path, manifests: Path, work: Path, *, url: str = ZIP_URL, size: int = ZIP_BYTES,
-            md5: str = ZIP_MD5, expected: dict = EXPECTED, wait: float = 10, log=print) -> dict:
+            md5: str = ZIP_MD5, expected: dict = EXPECTED, deposit: Path | None = None, wait: float = 10,
+            log=print) -> dict:
     """Enchaîne tout. Ne télécharge le ZIP que s'il manque quelque chose ; ne le supprime qu'après `final_check`."""
     index, receipts, zip_path = manifests / "siwis_neut_manifest.csv", manifests / "parts", work / "siwis.zip"
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -317,7 +375,11 @@ def prepare(out_dir: Path, manifests: Path, work: Path, *, url: str = ZIP_URL, s
     if todo:
         require_space(out_dir, 1.5)
         require_space(work, 5.0)
-        download_zip(zip_path, url, size, md5, wait=wait, log=log)
+        if deposit is not None and deposit.exists():
+            log(f"ZIP déposé trouvé : {deposit} (aucun téléchargement)")
+            import_zip(deposit, zip_path, size, md5)
+        else:
+            download_zip(zip_path, url, size, md5, wait=wait, log=log)
         log("ZIP vérifié (taille et MD5)")
         with zipfile.ZipFile(zip_path) as z:
             rows = rows or build_index(z, index, work, expected)

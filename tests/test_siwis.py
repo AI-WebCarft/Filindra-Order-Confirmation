@@ -70,7 +70,7 @@ def good():
 
 @pytest.fixture
 def server():
-    srv = types.SimpleNamespace(data=b"", cut=[], ranges=True, log=[], status=None, bad_range=False)
+    srv = types.SimpleNamespace(data=b"", cut=[], ranges=True, log=[], status=None, bad_range=False, to="/zip", extra={})
 
     class H(BaseHTTPRequestHandler):
         def do_GET(self):
@@ -78,12 +78,14 @@ def server():
             srv.log.append(rng)
             if self.path == "/redir":                                         # DataShare redirige aussi
                 self.send_response(302)
-                self.send_header("Location", "/zip")
+                self.send_header("Location", srv.to)
                 self.end_headers()
                 return
             start = int(rng[6:-1]) if rng and srv.ranges else 0
-            body = srv.data[start:]
+            body = srv.data[start:] if not srv.status else b"<h1>Forbidden</h1>"
             self.send_response(srv.status or (206 if start else 200))
+            for k, v in srv.extra.items():
+                self.send_header(k, v)
             if start:
                 a = start - 1 if srv.bad_range else start
                 self.send_header("Content-Range", f"bytes {a}-{len(srv.data) - 1}/{len(srv.data)}")
@@ -206,6 +208,92 @@ def test_unexpected_status_stops(env, tmp_path):
     env.srv.status = 203
     with pytest.raises(ValueError, match="HTTP"):
         S.download_zip(tmp_path / "x.zip", env.srv.url, len(env.srv.data), "0", wait=0)
+
+
+@pytest.mark.parametrize("code", [400, 401, 403, 404, 410, 429, 451])
+@pytest.mark.parametrize("partial", [False, True])
+def test_refusal_stops_after_one_request(env, code, partial, good):
+    env.srv.status = code
+    env.srv.extra = {"Retry-After": "77", "Set-Cookie": "jeton=secret"}
+    env.work.mkdir()
+    if partial:
+        (env.work / "siwis.zip.partiel").write_bytes(good[:100])
+    logs = []
+    with pytest.raises(S.AccessRefused, match=f"HTTP {code}") as e:
+        S.prepare(env.out, env.man, env.work, url=env.srv.url, size=len(good), expected=EXPECTED, wait=0,
+                  log=logs.append)
+    msg = str(e.value)
+    assert hits(env.srv) == 1 and not logs
+    assert "/zip" in msg and "77" in msg and "Forbidden" in msg and "secret" not in msg
+    assert partial == (env.work / "siwis.zip.partiel").exists()                # rien de déjà reçu n'est perdu
+    assert not list(env.out.iterdir())
+
+
+@pytest.mark.parametrize("code", [408, 500, 503])
+def test_temporary_errors_are_retried_but_not_forever(env, code):
+    env.srv.status = code
+    with pytest.raises(OSError, match="5 tentatives sans aucun progrès"):
+        env.run()
+    assert hits(env.srv) == 5
+
+
+def test_slow_progress_is_not_a_stall(env):
+    env.srv.cut = [10] * 8
+    assert env.run()["segments"] == 54 and hits(env.srv) == 9
+
+
+def test_stall_counter_is_reset_by_progress(env):
+    env.srv.cut = [0, 0, 0, 10, 0, 0, 0, 10, 0, 0]
+    assert env.run()["segments"] == 54
+
+
+@pytest.mark.parametrize("to", ["http://localhost:9/zip", "https://exemple.invalid/zip"])
+def test_redirect_to_another_server_refused(env, to):
+    env.srv.to = to
+    with pytest.raises(S.AccessRefused, match="autre serveur"):
+        env.run()
+    assert len(env.srv.log) == 1
+
+
+# ------------------------------------------------------------------ ZIP officiel déposé à la main
+def deposit_run(env, good, data):
+    dep = env.work.parent / "depot.zip"
+    dep.write_bytes(data)
+    env.srv.status = 403                                                       # DataShare refuse Colab
+    return dep, lambda: S.prepare(env.out, env.man, env.work, url=env.srv.url, size=len(good), expected=EXPECTED,
+                                  md5=hashlib.md5(good).hexdigest(), deposit=dep, wait=0, log=lambda m: None)
+
+
+def test_deposit_used_without_network_and_kept(env, good):
+    dep, run = deposit_run(env, good, good)
+    s = run()
+    assert s["segments"] == 54 and not env.srv.log
+    assert dep.read_bytes() == good and not list(env.work.iterdir())
+    dep.unlink()
+    assert run() == s and not env.srv.log                                      # terminé : dépôt devenu inutile
+
+
+@pytest.mark.parametrize("bad,msg", [(lambda g: g[:-5], "envoi incomplet"),
+                                     (lambda g: g[:-1] + bytes([g[-1] ^ 1]), "MD5")])
+@pytest.mark.parametrize("old_local", [False, True])
+def test_bad_deposit_refused_and_kept(env, good, bad, msg, old_local):
+    dep, run = deposit_run(env, good, bad(good))
+    env.work.mkdir()
+    if old_local:
+        (env.work / "siwis.zip").write_bytes(bad(good))
+    with pytest.raises(ValueError, match=msg):
+        run()
+    assert dep.read_bytes() == bad(good) and not env.srv.log and not list(env.out.iterdir())
+    assert not (env.work / "siwis.zip.depot").exists()
+
+
+def test_verified_local_zip_not_copied_again(env, good, monkeypatch):
+    dep, run = deposit_run(env, good, good)
+    env.work.mkdir()
+    (env.work / "siwis.zip").write_bytes(good)
+    real = S.shutil.copyfile
+    monkeypatch.setattr("shutil.copyfile", lambda a, b: pytest.fail("copie inutile") if a == dep else real(a, b))
+    assert run()["segments"] == 54
 
 
 def test_dead_server_gives_up(tmp_path):
@@ -423,7 +511,7 @@ def nb(tmp_path, server, monkeypatch, good):
         ns = {}
         for src in cells:
             if "siwis.prepare(" in src:
-                src = src.replace('LOCAL / "siwis")', 'LOCAL / "siwis", **KW)')
+                src = src.replace("deposit=DEPOT)", "deposit=DEPOT, **KW)")
                 assert "**KW" in src
                 ns["KW"] = dict(url=server.url, size=len(good), md5=hashlib.md5(good).hexdigest(),
                                 expected=EXPECTED, wait=0)
@@ -446,6 +534,18 @@ def test_notebook_cells_run_and_rerun(nb):
     n = hits(nb.srv)
     nb.run()
     assert hits(nb.srv) == n
+
+
+def test_notebook_stops_at_once_on_403_then_accepts_the_deposit(nb, good):
+    nb.srv.status = 403
+    with pytest.raises(Exception, match="HTTP 403 .* aucune relance"):
+        nb.run()
+    assert hits(nb.srv) == 1
+    dep = nb.drive / "depot" / "SiwisFrenchSpeechSynthesisDatabase.zip"
+    dep.parent.mkdir()
+    dep.write_bytes(good)
+    assert nb.run()["summary"]["segments"] == 54
+    assert hits(nb.srv) == 1 and dep.exists()
 
 
 def test_notebook_stops_over_drive_budget(nb):

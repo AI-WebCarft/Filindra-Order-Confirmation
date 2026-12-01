@@ -267,7 +267,7 @@ Références : §2.8, §4.2 d, §4.5. Licence CC BY 4.0 (attribution §4.6).
 5. Relecture complète depuis Drive. Le ZIP temporaire n'est supprimé qu'après.
 
 **Session coupée ?** Refaire « Tout exécuter » : les parts terminées sont vérifiées puis sautées (le ZIP est retéléchargé s'il en manque).
-**Erreur affichée ?** Ne pas contourner : copier le message.
+**Erreur affichée (dont 403) ?** Ne pas relancer ni contourner : copier le message.
 '''),
     code(COMMON_SETUP),
     code("!pip -q install soundfile librosa soxr pyarrow"),
@@ -276,7 +276,9 @@ Références : §2.8, §4.2 d, §4.5. Licence CC BY 4.0 (attribution §4.6).
 from voice_secretary.data_prep import siwis
 assert drive_usage_gb() + 1.0 <= 10.4, "Budget Drive (§4.5) dépassé : s'arrêter et le signaler"
 OUT, SIWIS_MAN = DRIVE / "data" / "siwis_neut_22k", MANIFESTS / "siwis"
-summary = siwis.prepare(OUT, SIWIS_MAN, LOCAL / "siwis")
+# Facultatif : ZIP officiel déposé à la main (docs/GUIDE_COLAB.md, « Accès refusé »). Absent → téléchargement DataShare.
+DEPOT = DRIVE / "depot" / "SiwisFrenchSpeechSynthesisDatabase.zip"
+summary = siwis.prepare(OUT, SIWIS_MAN, LOCAL / "siwis", deposit=DEPOT)
 print(json.dumps(summary, ensure_ascii=False, indent=1))
 print(f"Drive : {drive_usage_gb():.2f} Go")
 '''),

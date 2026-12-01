@@ -41,6 +41,8 @@ Index du ZIP, README, listes et quelques textes lus par plages HTTP (4,42 Mo, **
 
 **Écart validé par l'équipe le 01/12/2026** : sans liste officielle, découpage propre au projet, par type, graine 42, 90 % train, 5 % dev, 5 % test (≈ 7,9 h, 0,44 h et 0,44 h estimées). Deux textes égaux à la casse, aux accents et à la ponctuation près restent dans le même split. Aucun résultat ne peut être présenté comme obtenu sur « le test officiel SIWIS ».
 
+**Accès** : DataShare a répondu 403 depuis Colab (01/12/2026) mais accepte la même requête depuis le PC. Aucun contournement ni miroir : accord de DataShare, ou ZIP officiel déposé à la main (2,87 Go **temporaires** sur Drive, écart à la règle n° 4 du §4.5 sur les archives brutes, à approuver).
+
 **Stockage** : FLAC 22,05 kHz mono 16 bits regroupés par 500 dans des fichiers Parquet (au lieu de ≈ 8 000 petits fichiers sur Drive).
 
 ### Correction du 01/12/2026 – sélection MLS (remplace les mentions antérieures)

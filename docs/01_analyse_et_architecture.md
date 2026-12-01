@@ -4,11 +4,34 @@
 
 ## Journal des modifications
 
+### Résultats de l'étape 5, partie STT (01/12/2026)
+Notebook 03 exécuté sur Colab par l'équipe. Manifests recalculés indépendamment du notebook (`tests/test_step5_manifests.py`).
+
+| Point | Résultat | Statut |
+|---|---|---|
+| Fichiers MLS | 34/34 ; tailles **et SHA-256 identiques à ceux publiés par Hugging Face** | ✅ vérifié |
+| Sélection | 11 578 segments, **48,22 h**, 190/190 unités | ✅ vérifié |
+| Locuteurs | 142 (80 F : 25,23 h ; 62 M : 22,99 h), tous du train officiel | ✅ vérifié |
+| Plafond de 45 min | maximum 44,998 min ; 51 locuteurs au plafond, 91 pris en entier | ✅ vérifié |
+| Audio sur Drive | train 0,756 Go, dev + test 0,315 Go, soit **1,07 Go** ; tailles des 36 fichiers conformes | ✅ vérifié (audio non relu) |
+| MLS dev / test | 2 416 et 2 426 énoncés, 10,07 h chacun, aucun locuteur commun avec train | ✅ vérifié |
+| FLEURS | 3 193 / 289 / 676 ; 10,32 / 0,80 / 1,95 h ; aucun texte commun entre splits | ✅ vérifié |
+| Décodage Opus | 16 kHz mono, durées conformes sur les échantillons | 🟦 **rapporté par l'équipe**, non vérifiable depuis les manifests |
+
+Total d'entraînement STT disponible : **58,54 h** (MLS 48,22 + FLEURS 10,32).
+
+Limites à documenter :
+- **Déséquilibre restant** : les 51 locuteurs au plafond représentent 79,1 % des heures ; 47 locuteurs ont moins de 5 min.
+- **Deux textes communs entre train et dev MLS**, lus par des locuteurs différents : `6318_5565_000001` et `6318_5471_000002`. Absents du tirage de validation actuel du notebook 04 (150 segments, graine 42) ; à exclure explicitement par sécurité. Aucun texte commun avec le test.
+- **Livres communs** : 24 livres du train figurent aussi dans dev et 18 dans test (locuteurs et, sauf ci-dessus, textes différents).
+- **FLEURS** : 852 transcriptions contiennent des chiffres (d'où la normalisation commune du §5.2) ; 17 lignes ont des métadonnées strictement identiques (doublons d'audio non vérifiés) ; `genre` : 1 = femme, 0 = homme (déduit des effectifs de l'API).
+- **Alphabet du STT scratch** : quelques caractères rares sont perdus (í, á, õ, ã, ², chiffres des nombres > 999 999…), moins de 60 occurrences au total.
+
 ### Correction du 01/12/2026 – sélection MLS (remplace les mentions antérieures)
 - **Erreur corrigée** : il avait été supposé, à tort, que les lignes MLS étaient triées par locuteur. Vérifié sur l'API Hugging Face (13 positions) : elles ne sont **ni triées ni groupées** (le locuteur 12709 apparaît vers les lignes 40 000 et 258 190). L'ancien notebook 03 se serait arrêté. Il n'a jamais été exécuté sur les données MLS.
 - **Autres affirmations fausses corrigées** : la « méthode en deux passes » citée comme repli n'existait pas ; la suppression ne retirait qu'un lien du cache (≈ 17 Go se seraient accumulés) ; la reprise ne sautait pas les fichiers terminés.
 - **Nouvelle méthode** : passe 1, index des 34 fichiers (métadonnées) et sélection exacte ; passe 2, extraction, reprise vérifiée (taille, SHA-256, identifiants) et suppression réelle. Code : `data_prep/mls_selection.py` et `mls_extract.py`.
-- **Inchangés** : plafond de 45 min, graine 42, plan de 190 unités, 142 locuteurs, ≈ 48,3 h estimées. La durée exacte sera connue après la passe 1.
+- **Inchangés** : plafond de 45 min, graine 42, plan de 190 unités, 142 locuteurs, ≈ 48,3 h estimées. Durée exacte mesurée : **48,22 h**.
 
 ### Ajustements pendant le développement (29/11/2026)
 - Étape 1 – §2.4 : ajout du slot `article` à la liste fermée. Il est nécessaire au contrôle 4 du §2.3 (« article présent dans la commande ») quand une commande contient plusieurs articles.
@@ -841,11 +864,11 @@ Rien dans ce tableau ne bloque l'étape 0. Chaque point a une méthode de vérif
 | 4 | Taille de la variante Common Voice « French of France » v26.0 | Plan A″ écarté | Page MDC du dataset | Étape 5 |
 | 5 | Séparation des locuteurs entre les splits de Common Voice v27 | Test complémentaire CV trop optimiste, à signaler | Fiche technique ou contrôle par `client_id` | Étape 5 (plan A) |
 | 6 | Fréquence d'échantillonnage des MP3 Common Voice | Aucun (rééchantillonnage) | `torchaudio.info` sur 10 fichiers | Étape 5 (plan A) |
-| 7 | **MLS : fréquence d'échantillonnage des fichiers Opus** | Rééchantillonnage à 16 kHz au chargement | Décodage d'un exemple sur Colab | **Étape 5, avant l'entraînement** |
-| 8 | **MLS : décodage Opus sur Colab** (`soundfile`/`torchaudio`) | Autre bibliothèque présente sur Colab, sinon conversion unique en FLAC (≈ 2,3 à 3,0 Go, dans l'enveloppe de 3,5 Go) | Décodage de 10 exemples, durée comparée à `audio_duration` | **Étape 5, avant l'entraînement** |
-| 9 | MLS : durée de transfert des 16,91 Go du train | Extraction répartie sur plusieurs sessions (reprise vérifiée shard par shard) | Chronométrage du premier shard | Étape 5 |
-| 10 | MLS : lecture des colonnes de métadonnées à distance (passe 1) | Transfert MLS doublé (≈ 34 Go), fichier par fichier | Essai automatique dans le notebook 03 | Étape 5 |
-| 11 | MLS : durée exacte retenue après application du plafond sur les `audio_duration` réelles (35,6 à 48,3 h estimées d'après `metainfo.txt`, qui inclut des silences) | Légèrement moins d'heures : choix du plafond de 45 min si besoin | `RESUME.md` du manifest | Étape 5 |
+| 7 | ~~MLS : fréquence d'échantillonnage des fichiers Opus~~ | – | **16 kHz mono** (rapporté par l'équipe, notebook 03) | ✅ 01/12/2026 |
+| 8 | ~~MLS : décodage Opus sur Colab~~ | – | Fonctionne, durées conformes (rapporté par l'équipe, notebook 03) | ✅ 01/12/2026 |
+| 9 | ~~MLS : durée de transfert des 16,91 Go du train~~ | – | Extraction terminée (34/34) | ✅ 01/12/2026 |
+| 10 | MLS : lecture des colonnes à distance (passe 1) | Sans effet : les index sont terminés | Sortie de la section 3 non transmise | sans objet |
+| 11 | ~~MLS : durée exacte retenue après application du plafond~~ | – | **48,22 h** (recalculé) | ✅ 01/12/2026 |
 | 12 | SIWIS : correspondance fichiers ↔ sous-ensembles, contenu de `lists/`, encodage du texte. **La durée du sous-ensemble neutre (≈ 9h10 / 8h37) reste une estimation** tirée du tableau de l'Overview | Ajustement du sous-ensemble TTS et du budget Drive | Liste des fichiers du ZIP + `soundfile.info` + lecture d'échantillons, sur Colab | Étape 5 |
 | 13 | FLEURS `fr_fr` : nombre de locuteurs et shards | Faible | API `datasets-server`, `list_repo_files` | Étape 5 |
 | 14 | **Tailles réelles des fichiers audio préparés et des checkpoints** (budget Drive provisoire) | Réduction d'heures d'audio ou de checkpoints conservés ; la marge de 4,6 Go n'est pas touchée | Mesure après la première préparation et le premier checkpoint de chaque modèle | Étapes 5 à 8 |

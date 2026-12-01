@@ -11,7 +11,7 @@ Référence : [architecture v5](01_analyse_et_architecture.md). Mis à jour à l
 | 2 | Dialogue + Qwen2.5-0.5B (texte) | ✅ terminé | 117 OK + 4 tests lents Qwen OK | `1711e6b` |
 | 3 | Whisper-base + MMS-TTS + Gradio v1 | ✅ terminé | 139 OK + essais réels (chaîne vocale, navigateur) | `18671e5` |
 | 4 | Journal / visualiseur | ✅ terminé | 144 OK + vérification dans le navigateur | `a9ac92b` |
-| 5 | Jeux de données | 🟡 partie locale terminée ; téléchargements **approuvés le 29/11/2026, pas encore exécutés** ; notebook 03 corrigé le 01/12/2026 | voir l'étape 9 | `bef7e57`, `f7159fa`, `f18482e`, correction : *commit suivant* |
+| 5 | Jeux de données | 🟡 **STT terminé et vérifié (01/12/2026)** : MLS 48,22 h + FLEURS. Reste : SIWIS (notebook 05), `test_humain`, enregistrements | voir l'étape 9 | `bef7e57`, `f7159fa`, `f18482e`, `f5e53b3` |
 | 6 | NLU from scratch | ✅ terminé (entraîné sur CPU) ; évaluation finale sur test à faire à l'étape 9 | 2261 OK | `a08786b` |
 | 7 | STT from scratch | 🟡 code, boucle d'entraînement et notebook prêts ; **entraînement GPU en attente d'approbation** (après les données de l'étape 5) | inclus | `a08786b` |
 | 8 | TTS from scratch | ⛔ **bloqué** : date limite non fixée. Règles de budget et de repli codées et testées | inclus | `a08786b` |
@@ -57,12 +57,14 @@ Réalisé sans aucun téléchargement de données audio :
 - **Corpus NLU** : 241 gabarits (`data/nlu/templates_fr.yaml`) → **7 985 train / 296 val / 256 test_synth**, graine 42, découpage par gabarit, valeurs réservées au test, variations « style STT » (minuscules, nombres en lettres, hésitations), BIO cohérent, manifest avec SHA-256. Guide d'annotation et protocole `test_humain` dans `data/nlu/README.md`.
 - **MLS plan B** : sélection sur métadonnées (`tools/mls_select_plan_b.py`) → 142 locuteurs (80 F / 62 M), 190 unités, ≈ 48,3 h estimées après plafond de 45 min. Logique testée (`data_prep/mls_selection.py`, `mls_extract.py`) et recopiée à l'identique dans le notebook.
 - **Correction du 01/12/2026** : l'ancien notebook 03 supposait des lignes MLS triées par locuteur, ce qui est faux ; ses tests utilisaient des données inventées triées. Réécrit en deux passes. Les tests exécutent maintenant les vraies cellules du notebook sur des lignes mélangées, avec coupure de session, et échouent sur l'ancien notebook. Détail : journal de l'architecture.
-- Encore non vérifié, possible seulement sur Colab : lecture distante des colonnes, décodage Opus, fréquence d'échantillonnage, durée. Notebook 05 : jamais testé sur le vrai ZIP.
-- **Notebooks Colab** prêts (non exécutés) : `notebooks/03_stt_data_prep.ipynb` (FLEURS + MLS plan B + test Opus) et `05_tts_data_prep.ipynb` (SIWIS : inventaire du ZIP, style neutre, contrôle des formats, 22,05 kHz). Générés par `tools/make_notebooks.py`.
+- **Notebook 03 exécuté le 01/12/2026, manifests vérifiés** (`tests/test_step5_manifests.py`) : 34/34 fichiers, 11 578 segments, 48,22 h, 142 locuteurs (80 F / 62 M), plafond respecté, SHA-256 sources identiques à Hugging Face, tailles conformes sur Drive. Décodage Opus 16 kHz mono : rapporté par l'équipe. Détail et limites : architecture, « Résultats de l'étape 5, partie STT ».
+- Encore non vérifié : notebook 05, jamais testé sur le vrai ZIP SIWIS.
+- Notebook 04 : les 2 segments dev dont le texte figure dans train ne sont pas dans son tirage actuel (150 segments, graine 42). Les exclure explicitement par sécurité lors de sa relecture.
+- **Notebooks Colab** (03 exécuté le 01/12/2026 ; 04 et 05 non exécutés) : `notebooks/03_stt_data_prep.ipynb` (FLEURS + MLS plan B + test Opus) et `05_tts_data_prep.ipynb` (SIWIS : inventaire du ZIP, style neutre, contrôle des formats, 22,05 kHz). Générés par `tools/make_notebooks.py`.
 - **Enregistrements de l'équipe** : `app/record_eval.py` (code pseudonyme, consentement obligatoire, WAV 16 kHz) + `docs/consentement_enregistrement.md`. Les WAV sont exclus de Git par défaut.
 
 Reste à faire (votre intervention) :
-1. **Approbation des téléchargements** et compte Google dédié (15 Go libres), puis exécution des notebooks 03 et 05 sur Colab (≈ 20 Go transférés pour le STT, 2,67 Go pour SIWIS).
+1. ~~Téléchargements STT (notebook 03)~~ : fait. Reste le notebook 05 (SIWIS, 2,67 Go), à relire avant exécution.
 2. Porte de décision Common Voice (§4.2 b) : compte MDC et lecture des conditions. Sans cela → plan B (déjà prêt).
 3. Rédaction de `test_humain.jsonl` (~300 phrases) par des membres qui n'ont pas lu les gabarits.
 4. Enregistrements de l'équipe (≥ 4 voix, consentement signé).
@@ -124,7 +126,7 @@ Lecture :
 ## Seuils d'approbation et blocages
 | Sujet | Statut | Ce qu'il faut de votre part |
 |---|---|---|
-| Téléchargements de datasets (FLEURS, MLS, SIWIS) sur Colab / Drive | ✅ **approuvé le 29/11/2026**, prêt à exécuter (`docs/GUIDE_COLAB.md`, paquet `tools/make_colab_bundle.py`) | Créer le compte Google dédié, déposer le dossier, exécuter les notebooks 03 et 05, me renvoyer `manifests/` |
+| Téléchargements de datasets | ✅ FLEURS et MLS terminés et vérifiés (01/12/2026). SIWIS approuvé, **notebook 05 pas encore exécuté** | Attendre la relecture du notebook 05 |
 | Compte Mozilla Data Collective (Common Voice) | en attente | Lecture et acceptation des conditions par l'équipe |
 | Entraînements GPU (étapes 7 et 8 ; l'étape 6 a été entraînée sur CPU) | en attente | Accord pour lancer sur Colab |
 | Étape 8 (TTS scratch) | **bloquée** | Date limite à fixer |

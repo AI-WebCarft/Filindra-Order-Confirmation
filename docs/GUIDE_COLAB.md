@@ -23,6 +23,8 @@ Durée totale estimée : **1 à 2 h** (davantage si la lecture distante est impo
 
 ## 2. Notebook 03 – STT (FLEURS + MLS plan B)
 
+> ✅ **Exécuté et vérifié le 01/12/2026** : ne pas le relancer. Section conservée pour la reproductibilité.
+
 1. Dans Drive : `VoiceSecretary/notebooks/03_stt_data_prep.ipynb` → clic droit → **Ouvrir avec → Google Colaboratory**.
 2. **Exécution → Tout exécuter**. À la première cellule, accepter « Autoriser l'accès à Google Drive ».
 3. Ce qui se passe :
@@ -39,6 +41,8 @@ Durée totale estimée : **1 à 2 h** (davantage si la lecture distante est impo
 5. **Si une vérification échoue** (« lignes au lieu de », « plafond dépassé », « ne correspondent pas à l'index »…) : **ne pas contourner**. Copier le message d'erreur et me l'envoyer.
 
 ## 3. Notebook 05 – TTS (SIWIS)
+
+> ⛔ **Ne pas exécuter avant sa relecture** : jamais testé sur le vrai ZIP.
 
 1. Ouvrir `VoiceSecretary/notebooks/05_tts_data_prep.ipynb` de la même façon. **Tout exécuter**.
 2. Si la cellule 3 affiche `[]` (lien du ZIP non trouvé automatiquement) :

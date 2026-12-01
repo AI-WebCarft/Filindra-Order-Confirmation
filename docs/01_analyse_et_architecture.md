@@ -4,6 +4,17 @@
 
 ## Journal des modifications
 
+### Correction du 01/12/2026 – STT scratch (notebook 04, remplace les mentions antérieures)
+- **Fuite dev/train** : **8** segments du locuteur 6318 (2 textes identiques, 6 dont au moins la moitié des suites de 8 mots figurent dans train), et non 2. L'un d'eux était dans l'ancien tirage de validation. Tous sont exclus par liste explicite, recalculée en test.
+- **Validation figée** (`data_prep/stt_validation.json`) : 300 segments MLS dev, répartis également entre les 18 locuteurs, et les 289 exemples FLEURS validation. Le meilleur modèle est choisi sur la **moyenne des deux WER**.
+- **Normalisation commune** (validée par l'équipe) : milliers (y compris espace insécable), ordinaux, heures, unités, `%`, monnaies, zéros de tête, lettres étrangères. Elle s'applique à tous les modèles STT. Le dialogue et le NLU n'en dépendent pas.
+- **Modèle : 7,4 M paramètres** au lieu de 10 à 20 M (écart validé, budget GPU limité).
+- **Résultat indépendant du remplissage** : même transcription seul ou en lot. Checkpoints antérieurs incompatibles (aucun n'existait).
+- **Audios de plus de 20 s** : écartés du train seulement ; tout le test est gardé. Whisper utilise son décodage séquentiel au-delà de 30 s (la fin était coupée auparavant).
+- **Test final** : ouvert une seule fois (FLEURS test commun, MLS test complémentaire), WER par genre, RTF, scratch et whisper-base un audio à la fois sur la même machine.
+- **WER/CER** calculés par `evaluation/stt_metrics.py`, et non par jiwer.
+- **Limite** : les segments MLS de train durent 10 à 20 s et ceux de FLEURS au moins 3,8 s, alors que les messages de l'application sont souvent plus courts. Seuls les enregistrements de l'équipe mesureront cet effet.
+
 ### Résultats de l'étape 5, partie STT (01/12/2026)
 Notebook 03 exécuté sur Colab par l'équipe. Manifests recalculés indépendamment du notebook (`tests/test_step5_manifests.py`).
 
@@ -22,7 +33,7 @@ Total d'entraînement STT disponible : **58,54 h** (MLS 48,22 + FLEURS 10,32).
 
 Limites à documenter :
 - **Déséquilibre restant** : les 51 locuteurs au plafond représentent 79,1 % des heures ; 47 locuteurs ont moins de 5 min.
-- **Deux textes communs entre train et dev MLS**, lus par des locuteurs différents : `6318_5565_000001` et `6318_5471_000002`. Absents du tirage de validation actuel du notebook 04 (150 segments, graine 42) ; à exclure explicitement par sécurité. Aucun texte commun avec le test.
+- **Deux textes communs entre train et dev MLS**, lus par des locuteurs différents : `6318_5565_000001` et `6318_5471_000002`. Absents du tirage de validation actuel du notebook 04 (150 segments, graine 42) ; à exclure explicitement par sécurité. Aucun texte commun avec le test. **Incomplet : voir la correction du 01/12/2026 (8 segments).**
 - **Livres communs** : 24 livres du train figurent aussi dans dev et 18 dans test (locuteurs et, sauf ci-dessus, textes différents).
 - **FLEURS** : 852 transcriptions contiennent des chiffres (d'où la normalisation commune du §5.2) ; 17 lignes ont des métadonnées strictement identiques (doublons d'audio non vérifiés) ; `genre` : 1 = femme, 0 = homme (déduit des effectifs de l'API).
 - **Alphabet du STT scratch** : quelques caractères rares sont perdus (í, á, õ, ã, ², chiffres des nombres > 999 999…), moins de 60 occurrences au total.
@@ -285,7 +296,7 @@ Tests obligatoires (étape 1) : modification sans identité, commande d'un autre
 
 | Module | Pré-entraîné (référence) | Option | From scratch | Licence du pré-entraîné |
 |---|---|---|---|---|
-| **STT** | `openai/whisper-base` (74 M param., multilingue) | `openai/whisper-small` si le GPU le permet | CNN + BiLSTM avec perte CTC (~10 à 20 M param.), sortie en caractères, entrée log-Mel 80 bandes | Apache-2.0 |
+| **STT** | `openai/whisper-base` (74 M param., multilingue) | `openai/whisper-small` si le GPU le permet | CNN + BiLSTM avec perte CTC (7,4 M param.), sortie en caractères, entrée log-Mel 80 bandes | Apache-2.0 |
 | **Compréhension** | `Qwen/Qwen2.5-0.5B-Instruct` (0,49 Md param.), **LLM génératif** | Fine-tuning LoRA de Qwen sur notre corpus d'entraînement (si le temps le permet) | **Transformer encodeur** (~2 à 5 M param.) : **classification d'intention + étiquetage de slots (BIO)**. Ce n'est **pas** un LLM génératif | Apache-2.0 |
 | **TTS** | `facebook/mms-tts-fra` (VITS, 36 M param.) | – | VITS réduit, un seul locuteur, SIWIS (§2.8) | **CC-BY-NC 4.0** : usage non commercial uniquement (OK pour un projet académique, à citer) |
 
@@ -834,7 +845,7 @@ Où l'attribution apparaît : `README.md` du dépôt (section « Données et lic
   - **enregistrements de l'équipe** (domaine e-commerce).
 - **Tests complémentaires**, propres à la source d'entraînement du scratch : test Common Voice (plan A) **ou** test MLS (plan B). Ils mesurent la performance dans la distribution d'entraînement. Ils sont rapportés à part et ne servent pas à classer les modèles, car ils avantagent le modèle scratch entraîné sur cette distribution.
 - **Même normalisation du texte** pour la référence et les prédictions : minuscules, sans ponctuation, apostrophes unifiées, **nombres convertis en toutes lettres** (Whisper écrit « 1042 », le scratch écrira « mille quarante-deux »). Sans cela, la comparaison est faussée.
-- Métriques : WER, CER (jiwer), **exactitude des n° de commande et codes postaux** (critique pour l'application), RTF (temps de calcul / durée audio) sur la même machine.
+- Métriques : WER, CER (`stt_metrics.py`), **exactitude des n° de commande et codes postaux** (critique pour l'application), RTF (temps de calcul / durée audio) sur la même machine.
 - Whisper est évalué **sans réentraînement** (zero-shot), en forçant la langue `fr`. Le rapport précise que le scratch a vu des données de Common Voice (plan A) ou de MLS (plan B), alors que Whisper a été entraîné sur 680 000 h de données diverses.
 
 **Compréhension (configs B, A1, A2)** – voir §2.7

@@ -61,7 +61,7 @@ Réalisé sans aucun téléchargement de données audio :
 - **Notebook 05 réécrit le 01/12/2026, non exécuté sur Colab** (`data_prep/siwis.py`, `tests/test_siwis.py`). L'ancien ne pouvait pas fonctionner : lien jamais trouvé, taille attendue fausse (il aurait refusé le vrai ZIP), listes train/dev/test inexistantes, écritures non atomiques, formats non imposés. Les vraies cellules sont exécutées en test sur un ZIP et un serveur HTTP locaux ; l'inventaire est comparé au vrai index du ZIP.
 - **403 sur Colab (01/12/2026)** : 0 octet reçu après 20 tentatives. Non reproduit depuis le PC avec le même code (206/200). Cause probable : filtrage réseau côté DataShare, non prouvée. Corrigé : arrêt immédiat sur 4xx avec diagnostic, 5 tentatives au plus sans progrès, redirections hors DataShare refusées, ZIP officiel déposé à la main accepté après taille + MD5. **L'accès depuis Colab lui-même n'est pas résolu** (guide, « Accès refusé »).
 - **Validé par l'équipe le 01/12/2026** : découpage SIWIS propre au projet, 90 / 5 / 5 % (architecture, « Correction du 01/12/2026 – SIWIS »).
-- Notebook 04 : les 2 segments dev dont le texte figure dans train ne sont pas dans son tirage actuel (150 segments, graine 42). Les exclure explicitement par sécurité lors de sa relecture.
+- **Notebook 04 réécrit le 01/12/2026, jamais exécuté sur GPU.** L'ancien ne pouvait pas s'entraîner (NaN en précision mixte) ni reprendre sur GPU, et lançait le test final à chaque « Tout exécuter ». Les vraies cellules sont exécutées en test sur CPU. Il s'arrête tant que `GPU_APPROUVE` et `HOURS_BUDGET` ne sont pas renseignés. Détail : architecture, « Correction du 01/12/2026 – STT scratch ».
 - **Notebooks Colab** (03 exécuté le 01/12/2026 ; 04 et 05 non exécutés) : `notebooks/03_stt_data_prep.ipynb` (FLEURS + MLS plan B + test Opus) et `05_tts_data_prep.ipynb` (SIWIS : ZIP vérifié par MD5, style neutre, formats imposés, FLAC 22,05 kHz). Générés par `tools/make_notebooks.py`.
 - **Enregistrements de l'équipe** : `app/record_eval.py` (code pseudonyme, consentement obligatoire, WAV 16 kHz) + `docs/consentement_enregistrement.md`. Les WAV sont exclus de Git par défaut.
 
@@ -90,8 +90,8 @@ Reste à faire (votre intervention) :
 ## Détail des étapes 7, 8 et 9 (préparation)
 - **STT scratch** :
   - `stt/scratch_model.py` : log-Mel en PyTorch, SpecAugment, 2 convolutions (÷4), BiLSTM 3 couches, CTC sur caractères français, nombres en lettres ;
-  - `training/stt_train.py` : lots par durée, précision mixte sur GPU, checkpoints toutes les 2 000 pas ou 30 min (2 derniers + meilleur), reprise exacte, budget d'heures, journal, données gardées compressées.
-  - Vérifié localement : sur-apprentissage d'un mini-lot, reprise, budget.
+  - `training/stt_train.py` : lots par durée (remplissage compté), précision mixte sur GPU, checkpoints atomiques avec SHA-256 (2 derniers + meilleur), reprise exacte (**fausse avant le 01/12/2026**, désormais testée bit à bit sur CPU), compteur GPU persistant, arrêt sur valeur non finie, données gardées compressées.
+  - Vérifié localement (CPU) : sur-apprentissage d'un mini-lot, reprise, budget, remplissage. **Non vérifié : GPU réel, vitesse, mémoire, M0.**
   - `notebooks/04_stt_scratch_train.ipynb` : jalon M0 obligatoire puis entraînement complet. Budget **proposé : 10 h GPU (à valider)**.
 - **TTS scratch** : `training/tts_budget.py` applique les règles du §2.8 (20 h au total, plafonds par phase, déclencheurs M0 / M2, replis obligatoires, date limite obligatoire). 9 tests. L'entraînement VITS (notebook 06) sera écrit une fois la date limite fixée.
 - **Évaluation** :

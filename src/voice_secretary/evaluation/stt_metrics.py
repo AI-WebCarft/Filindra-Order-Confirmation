@@ -10,10 +10,10 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from collections import Counter
 from dataclasses import dataclass
 
-from voice_secretary.text.normalize import normalize_spoken_numbers
-from voice_secretary.text.numbers import digits_to_words, words_to_digits
+from voice_secretary.text.spoken import simplify_letters, spell_out, spoken_numbers
 
 _APOSTROPHES = "’‘`´ʼ"
 
@@ -22,11 +22,8 @@ def normalize_for_wer(text: str) -> str:
     t = unicodedata.normalize("NFC", text or "").lower()
     for a in _APOSTROPHES:
         t = t.replace(a, "'")
-    t = normalize_spoken_numbers(t)                 # « 1000 42 » → 1042 avant conversion en lettres
-    t = re.sub(r"(\d)[.,](\d)", r"\1 virgule \2", t)
-    t = digits_to_words(t)
-    t = t.replace("-", " ")
-    t = re.sub(r"[^\w' ]", " ", t)                  # ponctuation → espace (l'apostrophe reste)
+    t = simplify_letters(spell_out(t))
+    t = re.sub(r"[^\w' ]|_", " ", t)                # ponctuation et tirets → espace (l'apostrophe reste)
     t = re.sub(r"\s*'\s*", "' ", t)                 # « l'adresse » → « l' adresse » (jetons stables)
     return re.sub(r"\s+", " ", t).strip()
 
@@ -53,7 +50,7 @@ class STTScores:
 def score(refs: list[str], hyps: list[str]) -> STTScores:
     """WER / CER agrégés (somme des erreurs / somme des longueurs de référence), après normalisation."""
     we = wr = ce = cr = 0
-    for ref, hyp in zip(refs, hyps):
+    for ref, hyp in zip(refs, hyps, strict=True):
         r, h = normalize_for_wer(ref), normalize_for_wer(hyp)
         we += edit_distance(r.split(), h.split())
         wr += len(r.split())
@@ -63,15 +60,15 @@ def score(refs: list[str], hyps: list[str]) -> STTScores:
 
 
 def numbers_in(text: str) -> list[str]:
-    """Nombres d'un texte, en chiffres, quelle que soit leur forme (chiffres ou lettres)."""
-    return re.findall(r"\d+", words_to_digits(normalize_spoken_numbers(text or "")))
+    """Nombres d'un texte, quelle que soit leur forme (chiffres ou lettres)."""
+    return spoken_numbers(normalize_for_wer(text))
 
 
 def number_accuracy(refs: list[str], hyps: list[str]) -> float | None:
-    """Part des nombres de référence (n° de commande, codes postaux…) retrouvés à l'identique."""
+    """Part des nombres de référence retrouvés à l'identique (chaque nombre transcrit ne compte qu'une fois)."""
     total = found = 0
-    for ref, hyp in zip(refs, hyps):
-        ref_nums, hyp_nums = numbers_in(ref), numbers_in(hyp)
-        total += len(ref_nums)
-        found += sum(1 for n in ref_nums if n in hyp_nums)
+    for ref, hyp in zip(refs, hyps, strict=True):
+        r, h = Counter(numbers_in(ref)), Counter(numbers_in(hyp))
+        total += r.total()
+        found += (r & h).total()
     return found / total if total else None

@@ -295,10 +295,15 @@ for part in sorted(OUT.glob("*.parquet"))[::6]:
 
 
 STT_MODULES = [
-    "voice_secretary/__init__.py",
+    "voice_secretary/__init__.py", "voice_secretary/audio.py", "voice_secretary/config.py",
     "voice_secretary/text/__init__.py", "voice_secretary/text/normalize.py", "voice_secretary/text/numbers.py",
+    "voice_secretary/text/spoken.py",
     "voice_secretary/evaluation/__init__.py", "voice_secretary/evaluation/stt_metrics.py",
+    "voice_secretary/evaluation/stt_final.py",
+    "voice_secretary/data_prep/__init__.py", "voice_secretary/data_prep/mls_extract.py",
+    "voice_secretary/data_prep/stt_data.py", "voice_secretary/data_prep/stt_validation.json",
     "voice_secretary/stt/__init__.py", "voice_secretary/stt/base.py", "voice_secretary/stt/scratch_model.py",
+    "voice_secretary/stt/scratch_stt.py", "voice_secretary/stt/whisper_stt.py",
     "voice_secretary/training/__init__.py", "voice_secretary/training/stt_train.py",
 ]
 
@@ -306,95 +311,139 @@ NB04 = [
     md(r'''
 # 04 – Entraînement du STT « from scratch » (CNN + BiLSTM + CTC)
 
-**⚠️ Seuil d'approbation** : entraînement GPU sur Colab. À lancer seulement après accord, et après le notebook 03 (données sur Drive).
+**⚠️ Seuil d'approbation** : entraînement GPU sur Colab. Par défaut, « Tout exécuter » **s'arrête à la première cellule de configuration**.
 
-- **Budget GPU** : `HOURS_BUDGET` ci-dessous. L'architecture v5 ne fixe de budget que pour le TTS. Pour le STT, **10 h** sont proposées, à valider par l'équipe. L'entraînement s'arrête proprement à ce plafond.
-- **Jalon M0** (obligatoire avant le long entraînement) : sur-apprentissage de 20 phrases réelles → doit atteindre WER < 0,3 sur ces mêmes phrases. Sinon, corriger les données avant tout.
-- **Checkpoints** : sur Drive, toutes les 2 000 pas ou 30 min ; 2 derniers + le meilleur (WER de validation). **Reprise automatique** si la session est coupée : relancer simplement les cellules.
-- Code : modules du dépôt recopiés à l'identique (testés localement : `tests/test_scratch_stt.py`, `tests/test_stt_training.py`).
+- **Budget GPU** : compteur sur Drive (`gpu_stt.json`), M0, mesure de vitesse, validations et test final compris. Le téléchargement de FLEURS et l'inactivité entre cellules ne sont pas comptés.
+- **Données** : parts MLS vérifiées par SHA-256, FLEURS comparé au manifest, 8 segments dev recoupant train exclus, validation figée.
+- **M0** : sur-apprentissage de 20 phrases réelles (WER < 0,3), sinon arrêt.
+- **Planning** : vitesse mesurée, puis nombre de pas fixé une fois pour toutes, pour que le taux d'apprentissage descende jusqu'au bout.
+- **Reprise exacte** après coupure : refaire « Tout exécuter » avec les mêmes réglages.
+- **Test final** : seulement si `EVALUER_TEST = True`, une seule fois. Il interdit ensuite tout entraînement.
+- **Erreur affichée ?** Ne pas contourner ni supprimer de fichier : copier le message.
+- Les anciens checkpoints supprimés vont dans la **corbeille Drive** et comptent dans le quota : la vider en fin de session.
 '''),
     code(COMMON_SETUP),
     code(r'''
-!pip -q install soundfile librosa "datasets>=3" pyarrow
+GPU_APPROUVE = False         # passer à True après accord explicite
+HOURS_BUDGET = None          # heures GPU approuvées, par exemple 10.0
+EVALUER_TEST = False         # True uniquement à la fin, quand plus rien ne doit changer
+assert GPU_APPROUVE and HOURS_BUDGET, "Entraînement GPU non approuvé : ne pas continuer"
+assert drive_usage_gb() + 0.6 <= 10.4, "Budget Drive (§4.5) dépassé : s'arrêter et le signaler"
+!pip -q install soundfile librosa "datasets>=3" pyarrow pyyaml
 import torch
 DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 assert DEVICE == "cuda", "Activer un GPU : Exécution > Modifier le type d'exécution"
 !nvidia-smi --query-gpu=name,memory.total --format=csv
-HOURS_BUDGET = 10.0          # ⚠️ proposition, à valider par l'équipe
 '''),
     embed_modules(STT_MODULES),
-    md("## 1. Données (gardées compressées en mémoire, décodées lot par lot)"),
+    md("## 1. Données vérifiées (gardées compressées en mémoire, décodées lot par lot)"),
     code(r'''
-import io, numpy as np, pandas as pd, random
-from voice_secretary.training.stt_train import LazyAudioDataset, Trainer, TrainConfig, export_best
-from voice_secretary.stt.scratch_model import STTConfig, text_to_targets
+from dataclasses import replace
+import random
+from voice_secretary.data_prep import stt_data as D
+from voice_secretary.training.stt_train import (GPUClock, LazyAudioDataset, Trainer, TrainConfig, data_fingerprint,
+                                                epoch_batches, export_best, measure_speed, plan_steps, write_json)
+from voice_secretary.stt.scratch_model import STTConfig
+from datasets import Audio, load_dataset
 
-MLS = DRIVE / "data" / "mls_plan_b"
-parts = sorted(MLS.glob("part-*.parquet"))
-assert parts, "Exécuter d'abord le notebook 03"
-mls = pd.concat([pd.read_parquet(p, columns=["id", "audio", "audio_duration", "transcript"]) for p in parts])
-mls = mls[(mls.audio_duration <= 20.0)]
-items = [(a["bytes"], t) for a, t in zip(mls.audio, mls.transcript)]
-durations = mls.audio_duration.tolist()
+MLS, MLS_MAN = DRIVE / "data" / "mls_plan_b", MANIFESTS / "mls_plan_b"
+FLEURS_MAN = D.read_csv(MANIFESTS / "fleurs" / "fleurs_fr_fr.csv")
+FLEURS_REV = "70bb2e84b976b7e960aa89f1c648e09c59f894dd"
 
-from datasets import load_dataset, Audio
-fleurs = load_dataset("google/fleurs", "fr_fr", revision="70bb2e84b976b7e960aa89f1c648e09c59f894dd",
-                      cache_dir=str(LOCAL / "hf")).cast_column("audio", Audio(decode=False))
-for ex in fleurs["train"]:
-    items.append((ex["audio"]["bytes"], ex["transcription"]))
-    durations.append(ex["num_samples"] / 16000)
-train = LazyAudioDataset(items, durations)
-print(f"train : {len(train)} exemples, {sum(durations) / 3600:.1f} h")
+def fleurs(split):
+    rows = load_dataset("google/fleurs", "fr_fr", split=split, revision=FLEURS_REV, cache_dir=str(LOCAL / "hf"))
+    out = D.load_fleurs(rows.cast_column("audio", Audio(decode=False)), FLEURS_MAN, split)
+    assert len(out) == D.COUNTS[split], (split, len(out))
+    return out
 
-dev = pd.read_parquet(MLS / "dev.parquet", columns=["audio", "transcript"]).sample(150, random_state=42)
-val_items = [(a["bytes"], t) for a, t in zip(dev.audio, dev.transcript)]
-val_items += [(ex["audio"]["bytes"], ex["transcription"]) for ex in fleurs["validation"].select(range(150))]
-val = [LazyAudioDataset(val_items, [0] * len(val_items))[i] for i in range(len(val_items))]
-print("validation :", len(val), "exemples (MLS dev + FLEURS validation)")
+def dataset(rows):
+    return LazyAudioDataset([(r["audio"], r["texte"]) for r in rows], [r["duree"] for r in rows])
+
+v = D.load_validation()
+train_rows = D.clean_train(D.load_mls_train(MLS, MLS_MAN) + fleurs("train"))
+val_rows = D.validation_sets(D.load_mls_split(MLS, MLS_MAN, "dev"), fleurs("validation"), v)
+D.check_no_leak(train_rows, val_rows)
+train = dataset(train_rows)
+val = {k: (lambda ds: [ds[i] for i in range(len(ds))])(dataset(rows)) for k, rows in val_rows.items()}
+DATA_ID = data_fingerprint([[r["id"], r["texte"], r["duree"]] for r in train_rows],
+                           {k: [[r["id"], r["texte"]] for r in rows] for k, rows in val_rows.items()})
+print(f"train : {len(train)} exemples, {sum(train.durations) / 3600:.2f} h")
+print("validation :", {k: len(x) for k, x in val.items()}, "| empreinte", DATA_ID[:16])
 '''),
     md("## 2. Jalon M0 : sur-apprentissage de 20 phrases réelles"),
     code(r'''
-m0 = [train[i] for i in random.Random(42).sample(range(len(train)), 20)]
-m0_trainer = Trainer(LOCAL / "m0", STTConfig(), TrainConfig(lr=1e-3, batch_seconds=200, max_epochs=300,
-                     eval_every_steps=100, save_every_steps=10**9, augment=False), device=DEVICE)
-r = m0_trainer.fit(m0, m0)
-print("M0 :", r)
-assert r["best_wer"] < 0.3, "M0 NON ATTEINT : vérifier les transcriptions, le décodage audio et la normalisation"
-'''),
-    md("## 3. Entraînement complet (reprenable, budget plafonné)"),
-    code(r'''
+M0_MAX_WER = 0.3
 CKPT = DRIVE / "checkpoints" / "stt_scratch"
-trainer = Trainer(CKPT, STTConfig(), TrainConfig(lr=1e-3, batch_seconds=160, max_epochs=40), device=DEVICE)
-trainer.resume()
-result = trainer.fit(train, val, hours_budget=HOURS_BUDGET, durations=train.durations)
-print(result, f"Drive : {drive_usage_gb():.2f} Go")
+clock = GPUClock(DRIVE / "checkpoints" / "gpu_stt.json", HOURS_BUDGET)
+print(f"GPU : {clock.hours:.2f} h consommées sur {HOURS_BUDGET} h")
+m0_file = CKPT / "m0.json"
+if not (m0_file.exists() and json.loads(m0_file.read_text())["data_id"] == DATA_ID):
+    m0 = [train[i] for i in random.Random(42).sample(range(len(train)), 20)]
+    m0_cfg = TrainConfig(lr=1e-3, batch_seconds=200, max_epochs=300, eval_every_steps=100, save_every_steps=10**9,
+                         save_every_minutes=10**6, augment=False)
+    shutil.rmtree(LOCAL / "m0", ignore_errors=True)
+    with clock:
+        r = Trainer(LOCAL / "m0", STTConfig(), m0_cfg, device=DEVICE).fit(m0, m0, clock=clock)
+    print("M0 :", r)
+    assert r["best_wer"] < M0_MAX_WER, "M0 NON ATTEINT : s'arrêter et envoyer l'affichage"
+    write_json(m0_file, {"data_id": DATA_ID, "wer": r["best_wer"]})
+print("M0 atteint :", json.loads(m0_file.read_text()))
 '''),
-    md("## 4. Export du meilleur modèle (poids seuls) et évaluation finale sur le benchmark commun"),
+    md("## 3. Vitesse réelle → nombre de pas (calculé une seule fois)"),
     code(r'''
-export_best(CKPT, DRIVE / "models" / "stt_scratch")
+BASE = TrainConfig(lr=1e-3, batch_seconds=160, max_epochs=40)
+plan_file = CKPT / "plan.json"
+if not plan_file.exists():
+    with clock:
+        step_s, eval_s = measure_speed(train, train.durations, val, STTConfig(), BASE, DEVICE, LOCAL / "vitesse", clock)
+    n = len(epoch_batches(train.durations, BASE, 0))
+    write_json(plan_file, {"data_id": DATA_ID, "s_par_pas": step_s, "s_par_validation": eval_s, "pas_par_epoque": n,
+                           "max_steps": plan_steps(clock.remaining, step_s, eval_s, n, BASE, reserve_h=0.8)})
+plan = json.loads(plan_file.read_text())
+assert plan["data_id"] == DATA_ID, "Les données ont changé depuis le calcul du planning : s'arrêter et le signaler"
+print(plan, f"→ {plan['max_steps'] / plan['pas_par_epoque']:.1f} époques")
+'''),
+    md("## 4. Entraînement complet (reprenable, budget plafonné)"),
+    code(r'''
+trainer = Trainer(CKPT, STTConfig(), replace(BASE, max_steps=plan["max_steps"]), device=DEVICE, data_id=DATA_ID)
+trainer.resume()
+with clock:
+    result = trainer.fit(train, val, durations=train.durations, clock=clock, reserve_h=0.6)
+print(result, f"\nGPU : {clock.hours:.2f} h | Drive : {drive_usage_gb():.2f} Go")
+'''),
+    md("## 5. Export du meilleur modèle (validation seulement, aucun test)"),
+    code(r'''
+MODEL = DRIVE / "models" / "stt_scratch"
+print("Meilleur modèle :", export_best(CKPT, MODEL))
 print("À copier dans le dépôt local : models/stt_scratch/ (model.pt + config.json)")
+'''),
+    md("## 6. Test final – une seule fois (`EVALUER_TEST`)\n\n"
+       "FLEURS test (commun) puis MLS test (complémentaire). Scratch et whisper-base dans les mêmes conditions."),
+    code(r'''
+if not EVALUER_TEST:
+    print("Test final NON exécuté (EVALUER_TEST = False).")
+else:
+    import transformers
+    from voice_secretary.evaluation.stt_final import open_final_test, run_final
+    from voice_secretary.stt.scratch_stt import ScratchSTT
+    from voice_secretary.stt.whisper_stt import WhisperSTT
+    RESULT = MANIFESTS / "stt_test_final.json"
+    assert clock.remaining >= 0.5, "Budget GPU insuffisant pour le test final (0,5 h réservée) : accord nécessaire"
 
-from voice_secretary.evaluation.stt_metrics import score, number_accuracy
-from voice_secretary.stt.scratch_model import load_checkpoint, greedy_decode
-from voice_secretary.training.stt_train import collate_audio
-model, meta = load_checkpoint(DRIVE / "models" / "stt_scratch")
-model.to(DEVICE)
-def transcribe_all(examples):
-    hyps = []
-    with torch.inference_mode():
-        for i in range(0, len(examples), 16):
-            wav, lengths, _, _ = collate_audio(examples[i:i + 16], DEVICE)
-            lp, ol = model(wav, lengths)
-            hyps += greedy_decode(lp.float().cpu(), ol.cpu())
-    return hyps
-test = [(ex["audio"]["bytes"], ex["transcription"]) for ex in fleurs["test"]]
-test = [LazyAudioDataset(test, [0] * len(test))[i] for i in range(len(test))]
-hyps = transcribe_all(test)
-s = score([t for _, t in test], hyps)
-report = {"modele": "stt-scratch", "jeu": "fleurs_fr_fr_test", "n": s.n, "wer": s.wer, "cer": s.cer,
-          "exactitude_nombres": number_accuracy([t for _, t in test], hyps), "meta": meta}
-(MANIFESTS / "stt_scratch_fleurs_test.json").write_text(json.dumps(report, ensure_ascii=False, indent=1))
-print(report)
+    def tick():
+        clock.tick()
+        assert clock.remaining > 0, "Budget GPU épuisé pendant le test : s'arrêter et le signaler (reprise possible)"
+
+    sha = open_final_test(CKPT, MODEL, RESULT)                       # verrou écrit AVANT de lire le test
+    sets = {"fleurs_test": fleurs("test"), "mls_test": D.load_mls_split(MLS, MLS_MAN, "test")}
+    WHISPER_REV = "e37978b90ca9030d5170a5c07aadb050351a65bb"
+    models = {"stt-scratch": lambda: ScratchSTT(checkpoint=MODEL, device=DEVICE),
+              "whisper-base": lambda: WhisperSTT("whisper-base", device=DEVICE, revision=WHISPER_REV)}
+    info = {"machine": torch.cuda.get_device_name() if DEVICE == "cuda" else "cpu", "torch": torch.__version__,
+            "transformers": transformers.__version__, "whisper_revision": WHISPER_REV, "fleurs_revision": FLEURS_REV}
+    with clock:
+        report = run_final(models, sets, sha, CKPT / "test_final", RESULT, info, tick)
+    print(json.dumps(report, ensure_ascii=False, indent=1))
 '''),
 ]
 

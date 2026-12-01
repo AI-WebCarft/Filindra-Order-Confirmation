@@ -63,6 +63,14 @@ Constat du 01/12/2026 : 403 depuis Colab, alors que la même requête (URL, en-t
    - **A – Demander à DataShare** (contact du site) si le téléchargement automatisé depuis Google Colab est permis.
    - **B – Dépôt manuel** (à approuver : 2,87 Go transitent par un ordinateur) : télécharger le ZIP dans un navigateur depuis <https://datashare.ed.ac.uk/handle/10283/2353>, puis le déposer dans `VoiceSecretary/depot/SiwisFrenchSpeechSynthesisDatabase.zip` (nom exact). Le notebook l'utilise sans réseau, après contrôle de la taille et du MD5. Prévoir **4,4 Go libres** sur Drive (2,87 + 1,5). Le notebook ne supprime jamais ce dépôt : le supprimer à la main après vérification du résultat.
 
+## 3 bis. Notebook 04 – entraînement STT (⛔ accord GPU séparé requis)
+
+1. Remplacer `VoiceSecretary/notebooks/04_stt_scratch_train.ipynb` sur Drive (version du 01/12/2026) et attendre la vérification de la copie.
+2. **Après accord seulement** : environnement GPU, puis dans la cellule de configuration `GPU_APPROUVE = True` et `HOURS_BUDGET = <heures approuvées>`. Laisser `EVALUER_TEST = False`.
+3. **Tout exécuter.** Session coupée : même réglage, « Tout exécuter » à nouveau. Erreur : ne rien supprimer, envoyer le message.
+4. Le nombre de pas est fixé dès la première mesure de vitesse. Si un GPU plus lent est attribué ensuite, l'entraînement peut s'arrêter au budget avant la fin prévue : le signaler.
+5. Le test final (`EVALUER_TEST = True`) se fait une fois, à la toute fin, sur décision. Il verrouille l'entraînement. 0,5 h de budget lui est réservée.
+
 ## 4. Me renvoyer les résultats (petits fichiers texte uniquement)
 
 À la fin, dans Drive, télécharger le dossier **`VoiceSecretary/manifests`** (quelques Mo, sans audio) et le copier par-dessus `data/manifests/` dans le dépôt local. Il contiendra notamment :

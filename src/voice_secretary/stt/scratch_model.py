@@ -1,6 +1,6 @@
 """STT entraîné de zéro (§2.6) : log-Mel → CNN (sous-échantillonnage ×4) → BiLSTM → CTC sur caractères.
 
-Taille visée ≈ 10 à 20 M paramètres. Les caractéristiques sont calculées en PyTorch (sur GPU à
+Taille : 7,4 M paramètres (écart documenté aux 10–20 M du §2.6). Les caractéristiques sont calculées en PyTorch (sur GPU à
 l'entraînement sur Colab, sur CPU en démonstration). Poids initialisés aléatoirement.
 """
 
@@ -55,25 +55,37 @@ class LogMel(nn.Module):
         self.register_buffer("window", torch.hann_window(cfg.n_fft))
         self.n_fft, self.hop = cfg.n_fft, cfg.hop
 
-    def forward(self, wav: torch.Tensor) -> torch.Tensor:     # (B, N) → (B, T, n_mels)
-        spec = torch.stft(wav, self.n_fft, self.hop, window=self.window, return_complex=True).abs().pow(2)
-        mel = torch.matmul(self.fb, spec).clamp_min(1e-10).log()
-        mel = (mel - mel.mean(dim=(1, 2), keepdim=True)) / (mel.std(dim=(1, 2), keepdim=True) + 1e-5)
-        return mel.transpose(1, 2)
+    def forward(self, wav: torch.Tensor, frames: torch.Tensor) -> torch.Tensor:     # (B, N) → (B, T, n_mels)
+        """Toujours en float32 : en float16, log(1e-10 arrondi à 0) donnerait -inf puis NaN.
+        Normalisation sur les seules trames réelles : le remplissage du lot ne change pas le résultat."""
+        with torch.autocast(wav.device.type, enabled=False):
+            spec = torch.stft(wav.float(), self.n_fft, self.hop, window=self.window, pad_mode="constant",
+                              return_complex=True).abs().pow(2)
+            mel = torch.matmul(self.fb, spec).clamp_min(1e-10).log().transpose(1, 2)
+            keep = valid_mask(frames, mel.shape[1])[:, :, None]
+            n = keep.sum(1, keepdim=True).clamp_min(1) * mel.shape[2]
+            mean = (mel * keep).sum((1, 2), keepdim=True) / n
+            std = (((mel - mean) ** 2 * keep).sum((1, 2), keepdim=True) / n).sqrt()
+            return (mel - mean) / (std + 1e-5) * keep
 
 
-def spec_augment(x: torch.Tensor, freq_masks: int = 2, time_masks: int = 2, F: int = 15, max_T: float = 0.08):
-    """SpecAugment (masquage de fréquences et de temps), à l'entraînement uniquement."""
-    b, t, f = x.shape
+def valid_mask(lengths: torch.Tensor, size: int) -> torch.Tensor:
+    return torch.arange(size, device=lengths.device)[None, :] < lengths[:, None]
+
+
+def spec_augment(x: torch.Tensor, frames: torch.Tensor, freq_masks: int = 2, time_masks: int = 2, F: int = 15,
+                 max_T: float = 0.08):
+    """SpecAugment (masquage de fréquences et de temps), à l'entraînement, dans la partie réelle de l'audio."""
+    b, _, f = x.shape
     x = x.clone()
-    for i in range(b):
+    for i, t in enumerate(frames.tolist()):
         for _ in range(freq_masks):
             w = np.random.randint(0, F + 1)
-            s = np.random.randint(0, max(1, f - w))
+            s = np.random.randint(0, max(1, f - w + 1))
             x[i, :, s:s + w] = 0
         for _ in range(time_masks):
             w = np.random.randint(0, max(1, int(t * max_T)) + 1)
-            s = np.random.randint(0, max(1, t - w))
+            s = np.random.randint(0, max(1, t - w + 1))
             x[i, s:s + w, :] = 0
     return x
 
@@ -100,17 +112,23 @@ class CTCModel(nn.Module):
 
     def forward(self, wav: torch.Tensor, wav_lengths: torch.Tensor, augment: bool = False):
         """(B, N) audio 16 kHz → log-probabilités (T', B, V) pour la CTC, et longueurs T'."""
-        x = self.features(wav)
         frames = wav_lengths // self.cfg.hop + 1
+        x = self.features(wav, frames)
         if augment:
-            x = spec_augment(x)
-        x = self.conv(x.unsqueeze(1))                         # (B, C, T/4, F/4)
+            x = spec_augment(x, frames)
+        x, lengths = x.unsqueeze(1), frames
+        for k, layer in enumerate(self.conv):                 # (B, C, T/4, F/4) ; remplissage remis à zéro
+            x = layer(x)
+            if k % 3 == 0:
+                lengths = (lengths - 1) // 2 + 1
+            if k % 3 == 2:
+                x = x * valid_mask(lengths, x.shape[2])[:, None, :, None]
         b, c, t, f = x.shape
         x = x.permute(0, 2, 1, 3).reshape(b, t, c * f)
-        x, _ = self.lstm(x)
+        packed = nn.utils.rnn.pack_padded_sequence(x, lengths.cpu(), batch_first=True, enforce_sorted=False)
+        x, _ = nn.utils.rnn.pad_packed_sequence(self.lstm(packed)[0], batch_first=True, total_length=t)
         logits = self.out(self.drop(x))
-        lengths = self.output_lengths(frames).clamp(max=t)
-        return logits.log_softmax(-1).transpose(0, 1), lengths
+        return logits.float().log_softmax(-1).transpose(0, 1), lengths
 
 
 def greedy_decode(log_probs: torch.Tensor, lengths: torch.Tensor) -> list[str]:

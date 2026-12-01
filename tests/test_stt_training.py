@@ -541,6 +541,31 @@ def test_measure_speed_leaves_training_untouched(tmp_path):
     assert s > 0 and e > 0 and not list((tmp_path / "jetable").glob("*.pt"))
 
 
+def test_check_resume_passes_and_detects_a_broken_resume(tmp_path, monkeypatch):
+    d = [len(a) / 16000 for a, _ in MIX]
+    pairs = T.check_resume(MIX, d, DROP, CFG, "cpu", tmp_path / "ok", tol=0)
+    assert len(pairs) == 3 and all(a == b for a, b in pairs)
+    real = torch.optim.AdamW.load_state_dict
+    monkeypatch.setattr(torch, "set_rng_state", lambda s: torch.manual_seed(999))
+    monkeypatch.setattr(torch.optim.AdamW, "load_state_dict", lambda self, s: real(self, s))
+    with pytest.raises(RuntimeError, match="Reprise différente"):
+        T.check_resume(MIX, d, replace(DROP, dropout=0.9), CFG, "cpu", tmp_path / "ko", tol=0)
+    monkeypatch.setattr(Trainer, "resume", lambda self: False)
+    with pytest.raises(RuntimeError, match="aucun checkpoint"):
+        T.check_resume(MIX, d, DROP, CFG, "cpu", tmp_path / "rien")
+
+
+def test_check_resume_tolerance_and_clock(tmp_path, monkeypatch):
+    d, n = [len(a) / 16000 for a, _ in MIX], []
+    values = iter([1, 1, 1, 2.0, 2.0, 2.0, 2.08, 2.0, 2.0, 1, 1, 1, 2.0, 2.0, 2.0, 2.0, 2.0, 2.2])
+    monkeypatch.setattr(Trainer, "train_step", lambda *a: float(next(values)))
+    clock = type("C", (), {"tick": lambda s: n.append(1)})()
+    T.check_resume(MIX, d, DROP, CFG, "cpu", tmp_path / "a", clock)
+    assert len(n) == 9
+    with pytest.raises(RuntimeError, match="Reprise différente"):
+        T.check_resume(MIX, d, DROP, CFG, "cpu", tmp_path / "b")
+
+
 # ------------------------------------------------------------------ données
 def test_lazy_dataset_decodes_on_access(tmp_path):
     import soundfile as sf

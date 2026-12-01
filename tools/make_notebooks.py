@@ -313,6 +313,7 @@ NB04 = [
 
 **⚠️ Seuil d'approbation** : entraînement GPU sur Colab. Par défaut, « Tout exécuter » **s'arrête à la première cellule de configuration**.
 
+- **Deux étapes** : `ETAPE = "essai"` (par défaut) vérifie M0, la vitesse et la reprise sur le vrai GPU, en **1 h au plus**, puis s'arrête (`EssaiTermine`, ce n'est pas une erreur). `ETAPE = "entrainement"` demande un second accord. Le temps de l'essai compte dans le budget total.
 - **Budget GPU** : compteur sur Drive (`gpu_stt.json`), M0, mesure de vitesse, validations et test final compris. Le téléchargement de FLEURS et l'inactivité entre cellules ne sont pas comptés.
 - **Données** : parts MLS vérifiées par SHA-256, FLEURS comparé au manifest, 8 segments dev recoupant train exclus, validation figée.
 - **M0** : sur-apprentissage de 20 phrases réelles (WER < 0,3), sinon arrêt.
@@ -324,10 +325,17 @@ NB04 = [
 '''),
     code(COMMON_SETUP),
     code(r'''
+ETAPE = "essai"              # "essai" : M0 + vitesse + reprise, puis ARRÊT ; "entrainement" : seulement après accord
 GPU_APPROUVE = False         # passer à True après accord explicite
 HOURS_BUDGET = None          # heures GPU approuvées, par exemple 10.0
 EVALUER_TEST = False         # True uniquement à la fin, quand plus rien ne doit changer
 assert GPU_APPROUVE and HOURS_BUDGET, "Entraînement GPU non approuvé : ne pas continuer"
+assert ETAPE in ("essai", "entrainement"), ETAPE
+assert ETAPE == "entrainement" or (HOURS_BUDGET <= 1.0 and not EVALUER_TEST), "Essai : 1 h de GPU au plus, sans test"
+
+class EssaiTermine(Exception):
+    """Arrêt volontaire : ce n'est pas une erreur."""
+
 assert drive_usage_gb() + 0.6 <= 10.4, "Budget Drive (§4.5) dépassé : s'arrêter et le signaler"
 !pip -q install soundfile librosa "datasets>=3" pyarrow pyyaml
 import torch
@@ -342,7 +350,7 @@ from dataclasses import replace
 import random
 from voice_secretary.data_prep import stt_data as D
 from voice_secretary.training.stt_train import (GPUClock, LazyAudioDataset, Trainer, TrainConfig, data_fingerprint,
-                                                epoch_batches, export_best, measure_speed, plan_steps, write_json)
+                                                check_resume, epoch_batches, export_best, measure_speed, plan_steps, write_json)
 from voice_secretary.stt.scratch_model import STTConfig
 from datasets import Audio, load_dataset
 
@@ -389,16 +397,44 @@ if not (m0_file.exists() and json.loads(m0_file.read_text())["data_id"] == DATA_
     write_json(m0_file, {"data_id": DATA_ID, "wer": r["best_wer"]})
 print("M0 atteint :", json.loads(m0_file.read_text()))
 '''),
-    md("## 3. Vitesse réelle → nombre de pas (calculé une seule fois)"),
+    md("## 3. Vitesse et reprise réelles → nombre de pas (fixé une seule fois, à l'étape entraînement)"),
     code(r'''
 BASE = TrainConfig(lr=1e-3, batch_seconds=160, max_epochs=40)
-plan_file = CKPT / "plan.json"
-if not plan_file.exists():
+GPU = torch.cuda.get_device_name() if DEVICE == "cuda" else "cpu"
+plan_file, speed_file = CKPT / "plan.json", CKPT / "vitesse.json"
+
+def measured():
+    """Mesure déjà faite, sur les mêmes données et le même GPU."""
+    d = json.loads(speed_file.read_text()) if speed_file.exists() else {}
+    return d if (d.get("data_id"), d.get("gpu")) == (DATA_ID, GPU) else None
+
+if not plan_file.exists() and not measured():
+    for name in ("vitesse", "reprise"):
+        shutil.rmtree(LOCAL / name, ignore_errors=True)
     with clock:
         step_s, eval_s = measure_speed(train, train.durations, val, STTConfig(), BASE, DEVICE, LOCAL / "vitesse", clock)
-    n = len(epoch_batches(train.durations, BASE, 0))
-    write_json(plan_file, {"data_id": DATA_ID, "s_par_pas": step_s, "s_par_validation": eval_s, "pas_par_epoque": n,
-                           "max_steps": plan_steps(clock.remaining, step_s, eval_s, n, BASE, reserve_h=0.8)})
+        pairs = check_resume(train, train.durations, STTConfig(), BASE, DEVICE, LOCAL / "reprise", clock)
+    write_json(speed_file, {"data_id": DATA_ID, "gpu": GPU, "s_par_pas": step_s, "s_par_validation": eval_s,
+                            "pas_par_epoque": len(epoch_batches(train.durations, BASE, 0)), "pertes_reprise": pairs,
+                            "memoire_gpu_go": torch.cuda.max_memory_allocated() / 1e9 if DEVICE == "cuda" else 0})
+
+if ETAPE == "essai":
+    m = measured()
+    print(json.dumps(m, ensure_ascii=False, indent=1))
+    print(f"GPU consommé jusqu'ici : {clock.hours:.2f} h (compté dans tout budget ci-dessous)")
+    for h in (4, 6, 8, 10, 12):
+        try:
+            k = plan_steps(h - clock.hours, m["s_par_pas"], m["s_par_validation"], m["pas_par_epoque"], BASE,
+                           reserve_h=0.8)
+            print(f"plafond {h} h → {k} pas, {k / m['pas_par_epoque']:.1f} époques")
+        except RuntimeError as e:
+            print(f"plafond {h} h → {e}")
+    raise EssaiTermine("ESSAI TERMINÉ (arrêt volontaire). Envoyer l'affichage ci-dessus ; ne rien lancer d'autre.")
+
+if not plan_file.exists():
+    m = measured()
+    write_json(plan_file, {**m, "max_steps": plan_steps(clock.remaining, m["s_par_pas"], m["s_par_validation"],
+                                                        m["pas_par_epoque"], BASE, reserve_h=0.8)})
 plan = json.loads(plan_file.read_text())
 assert plan["data_id"] == DATA_ID, "Les données ont changé depuis le calcul du planning : s'arrêter et le signaler"
 print(plan, f"→ {plan['max_steps'] / plan['pas_par_epoque']:.1f} époques")

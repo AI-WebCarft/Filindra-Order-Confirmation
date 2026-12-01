@@ -358,7 +358,7 @@ def nb(drive, tmp_path, monkeypatch):
                 src = src.replace(a, b)
             cells.append(src)
 
-    def run(approved=True, test=False, m0=99, stop=None, budget=10.0, edit=lambda s: s):
+    def run(approved=True, test=False, m0=99, stop=None, budget=10.0, etape="entrainement", edit=lambda s: s):
         import shutil
         shutil.rmtree(local, ignore_errors=True)
         for k in [k for k in sys.modules if k.startswith("voice_secretary")]:
@@ -372,6 +372,8 @@ def nb(drive, tmp_path, monkeypatch):
                 ("from voice_secretary.stt.whisper_stt import WhisperSTT", "WhisperSTT = FakeWhisper")]
         if approved:
             subs += [("GPU_APPROUVE = False", "GPU_APPROUVE = True"), ("HOURS_BUDGET = None", f"HOURS_BUDGET = {budget}")]
+        if etape != "essai":
+            subs.append(('ETAPE = "essai"  ', f'ETAPE = "{etape}"  '))
         if test:
             subs.append(("EVALUER_TEST = False ", "EVALUER_TEST = True "))
 
@@ -448,6 +450,8 @@ def test_cut_in_the_middle_then_resume(nb):
 
 
 def test_changed_data_after_planning_refused(nb):
+    with pytest.raises(Exception, match="ESSAI TERMINÉ"):
+        nb.run(etape="essai", budget=1.0)
     nb.run(stop=6)
     nb.drive.fleurs["train"][0]["transcription"] = "autre texte"
     write_csv(nb.drive.root / "manifests" / "fleurs" / "fleurs_fr_fr.csv",
@@ -455,6 +459,62 @@ def test_changed_data_after_planning_refused(nb):
                for m in nb.drive.fleurs_man])
     with pytest.raises(AssertionError, match="données ont changé"):
         nb.run()
+
+
+def trial(nb, **k):
+    with pytest.raises(Exception, match="ESSAI TERMINÉ") as e:
+        nb.run(etape="essai", **{"budget": 1.0, **k})
+    assert type(e.value).__name__ == "EssaiTermine"
+
+
+def test_trial_is_the_default_and_stops_before_training(nb, capsys):
+    trial(nb)
+    ck = nb.drive.root / "checkpoints" / "stt_scratch"
+    assert sorted(p.name for p in ck.iterdir()) == ["m0.json", "vitesse.json"]     # ni plan, ni checkpoint, ni modèle
+    assert not (nb.drive.root / "models").exists() and "test" not in nb.loads and nb.whisper == 0
+    m = json.loads((ck / "vitesse.json").read_text(encoding="utf-8"))
+    assert m["s_par_pas"] > 0 and m["s_par_validation"] > 0 and len(m["pertes_reprise"]) == 3 and m["gpu"] == "cpu"
+    out = capsys.readouterr().out
+    assert all(f"plafond {h} h →" in out for h in (4, 6, 8, 10, 12))
+    assert json.loads((ck.parent / "gpu_stt.json").read_text())["secondes"] > 0
+
+
+def test_trial_reads_approval_first(nb):
+    with pytest.raises(AssertionError, match="non approuvé"):
+        nb.run(approved=False, etape="essai")
+
+
+@pytest.mark.parametrize("k,msg", [({"budget": 1.01}, "1 h de GPU"), ({"budget": 1.0, "test": True}, "sans test"),
+                                   ({"etape": "autre"}, "autre")])
+def test_trial_limits(nb, k, msg):
+    with pytest.raises(AssertionError, match=msg):
+        nb.run(**{"etape": "essai", **k})
+    assert not nb.loads and not (nb.drive.root / "checkpoints").exists()
+
+
+def test_trial_then_training_counts_its_time_and_reuses_measures(nb):
+    trial(nb)
+    ck = nb.drive.root / "checkpoints" / "stt_scratch"
+    led = ck.parent / "gpu_stt.json"
+    led.write_text(json.dumps({**json.loads(led.read_text()), "secondes": 1800}))
+    before = (ck / "vitesse.json").read_bytes()
+    trial(nb)                                                                 # relancé : rien n'est remesuré
+    assert (ck / "vitesse.json").read_bytes() == before
+    assert json.loads(led.read_text())["secondes"] == 1800
+    ns = nb.run()
+    assert (ck / "vitesse.json").read_bytes() == before and ns["plan"]["gpu"] == "cpu"
+    assert ns["result"]["raison"] == "termine" and ns["clock"].hours > 0.5
+
+
+def test_other_gpu_is_measured_again(nb):
+    trial(nb)
+    f = nb.drive.root / "checkpoints/stt_scratch/vitesse.json"
+    f.write_text(json.dumps({**json.loads(f.read_text(encoding="utf-8")), "gpu": "T4", "s_par_pas": 999}))
+    trial(nb)
+    assert json.loads(f.read_text(encoding="utf-8"))["gpu"] == "cpu"
+    f.write_text(json.dumps({**json.loads(f.read_text(encoding="utf-8")), "data_id": "x", "s_par_pas": 999}))
+    trial(nb)
+    assert json.loads(f.read_text(encoding="utf-8"))["s_par_pas"] < 999
 
 
 def test_budget_too_small_is_refused(nb):

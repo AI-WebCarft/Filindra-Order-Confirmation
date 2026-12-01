@@ -409,6 +409,33 @@ def measure_speed(train, durations, val: dict, model_cfg: STTConfig, cfg: TrainC
     return step_s, time.perf_counter() - t0
 
 
+def check_resume(train, durations, model_cfg: STTConfig, cfg: TrainConfig, device: str, work: Path,
+                 clock: GPUClock | None = None, steps: int = 3, tol: float = 0.05) -> list[tuple[float, float]]:
+    """Sauvegarde puis reprise réelles, sur l'appareil réel : mêmes pertes avec et sans reprise (à `tol` près sur GPU)."""
+    batches = epoch_batches(durations, cfg, 0)
+
+    def run(t: Trainer, first: int) -> list[float]:
+        out = []
+        for k in range(first, first + steps):
+            out.append(t.train_step([train[i] for i in batches[k % len(batches)]], 1e-4))
+            t.step += 1
+            if clock:
+                clock.tick()
+        return out
+
+    a = Trainer(work, model_cfg, cfg, device, log=lambda m: None, data_id="essai-reprise")
+    run(a, 0)
+    a.save()
+    straight = run(a, steps)
+    b = Trainer(work, model_cfg, cfg, device, log=lambda m: None, data_id="essai-reprise")
+    if not b.resume():
+        raise RuntimeError("La reprise n'a trouvé aucun checkpoint")
+    pairs = list(zip(straight, run(b, steps), strict=True))
+    if any(abs(x - y) > tol * max(abs(x), 1e-6) for x, y in pairs):
+        raise RuntimeError(f"Reprise différente de l'exécution continue : {pairs}")
+    return pairs
+
+
 class LazyAudioDataset:
     """Exemples gardés COMPRESSÉS (octets Opus/FLAC/WAV) et décodés à la demande, en 16 kHz mono."""
 

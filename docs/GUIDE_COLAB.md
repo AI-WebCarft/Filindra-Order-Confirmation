@@ -66,9 +66,10 @@ Constat du 01/12/2026 : 403 depuis Colab, alors que la même requête (URL, en-t
 ## 3 bis. Notebook 04 – entraînement STT (⛔ accord GPU séparé requis)
 
 1. Remplacer `VoiceSecretary/notebooks/04_stt_scratch_train.ipynb` sur Drive (version du 01/12/2026) et attendre la vérification de la copie.
-2. **Après accord seulement** : environnement GPU, puis dans la cellule de configuration `GPU_APPROUVE = True` et `HOURS_BUDGET = <heures approuvées>`. Laisser `EVALUER_TEST = False`.
+2. **Essai (1 h de GPU au plus)**, après accord : environnement GPU, puis `GPU_APPROUVE = True` et `HOURS_BUDGET = 1.0`. Laisser `ETAPE = "essai"` et `EVALUER_TEST = False`. « Tout exécuter » vérifie M0, la vitesse, la mémoire et la reprise réelle, puis s'arrête sur `EssaiTermine` : ce n'est pas une erreur. Envoyer l'affichage et `checkpoints/stt_scratch/vitesse.json`.
+   **Entraînement**, après un second accord : `ETAPE = "entrainement"` et `HOURS_BUDGET = <total approuvé, essai compris>`.
 3. **Tout exécuter.** Session coupée : même réglage, « Tout exécuter » à nouveau. Erreur : ne rien supprimer, envoyer le message.
-4. Le nombre de pas est fixé dès la première mesure de vitesse. Si un GPU plus lent est attribué ensuite, l'entraînement peut s'arrêter au budget avant la fin prévue : le signaler.
+4. Le nombre de pas est fixé au premier lancement de l'étape entraînement (l'essai ne le fige pas). Si un GPU plus lent est attribué ensuite, l'entraînement peut s'arrêter au budget avant la fin prévue : le signaler.
 5. Le test final (`EVALUER_TEST = True`) se fait une fois, à la toute fin, sur décision. Il verrouille l'entraînement. 0,5 h de budget lui est réservée.
 
 ## 4. Me renvoyer les résultats (petits fichiers texte uniquement)

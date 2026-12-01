@@ -17,5 +17,8 @@ soundfile==0.14.0
 gradio==6.32.0
 psutil==7.2.2
 
+# Étape 5 – préparation des données (tests sur de vrais fichiers Parquet)
+pyarrow==26.0.1
+
 # Ajoutées aux étapes suivantes (non installées pour l'instant) :
 # étapes 6-9 : datasets, huggingface_hub, jiwer, scikit-learn, matplotlib, pandas

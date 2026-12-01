@@ -3,7 +3,7 @@
 Approbation donnée le 29/11/2026 pour les téléchargements de l'étape 5 (§4.1, §4.2). Ce guide couvre **uniquement** les notebooks **03** (STT : FLEURS + MLS plan B) et **05** (TTS : SIWIS).
 Le notebook **04** (entraînement GPU du STT) reste soumis à une approbation séparée.
 
-Durée totale estimée : **1 à 2 h**, surtout du téléchargement, à lancer sans surveiller en continu. Aucun GPU n'est nécessaire pour l'étape 5 : l'environnement CPU gratuit de Colab suffit.
+Durée totale estimée : **1 à 2 h** (davantage si la lecture distante est impossible ; non mesuré), surtout du téléchargement, à lancer sans surveiller en continu. Aucun GPU n'est nécessaire pour l'étape 5 : l'environnement CPU gratuit de Colab suffit.
 
 ## 0. À faire une seule fois (vous seul·e)
 
@@ -28,15 +28,15 @@ Durée totale estimée : **1 à 2 h**, surtout du téléchargement, à lancer sa
 3. Ce qui se passe :
    - **FLEURS** (≈ 2,9 Go, disque Colab) : seul le manifest est gardé (`manifests/fleurs/fleurs_fr_fr.csv`). Rien n'est stocké sur Drive.
    - **MLS** :
-     - le notebook vérifie d'abord que les fichiers sont triés ;
-     - il télécharge ensuite les 34 fichiers un par un (≈ 0,5 Go chacun) et supprime chacun dès qu'il est traité ;
+     - passe 1 : il lit les métadonnées des 34 fichiers (sans audio) et calcule la sélection exacte. Si Colab affiche « lecture distante impossible », il télécharge chaque fichier pour cette passe : c'est prévu, mais le transfert MLS double (≈ 34 Go) ;
+     - passe 2 : il télécharge les fichiers un par un (≈ 0,5 Go chacun), garde l'audio retenu et supprime chaque fichier. L'espace libre affiché doit rester stable ;
      - il garde ≈ 48 h d'audio Opus sur Drive (≈ 0,8 Go estimés).
    - **Contrôles** :
      - le plafond de 45 min par locuteur doit être respecté (une vérification bloque le notebook sinon) ;
-     - **décodage Opus et fréquence d'échantillonnage**, à vérifier avant tout entraînement (section 5) ;
+     - **décodage Opus et fréquence d'échantillonnage**, à vérifier avant tout entraînement (section 7) ;
      - téléchargement de MLS dev/test (2 × 157 Mo).
-4. **Si la session est coupée** : rouvrir le notebook et refaire « Tout exécuter ». La cellule d'extraction repart du début, sans conséquence (les fichiers sont réécrits à l'identique).
-5. **Si une vérification échoue** (« lignes non triées », « plafond dépassé »…) : **ne pas contourner**. Copier le message d'erreur et me l'envoyer.
+4. **Si la session est coupée** : rouvrir le notebook et refaire « Tout exécuter ». Les fichiers déjà terminés sont vérifiés puis sautés ; seul celui qui était en cours est retéléchargé.
+5. **Si une vérification échoue** (« lignes au lieu de », « plafond dépassé », « ne correspondent pas à l'index »…) : **ne pas contourner**. Copier le message d'erreur et me l'envoyer.
 
 ## 3. Notebook 05 – TTS (SIWIS)
 

@@ -11,11 +11,11 @@ Référence : [architecture v5](01_analyse_et_architecture.md). Mis à jour à l
 | 2 | Dialogue + Qwen2.5-0.5B (texte) | ✅ terminé | 117 OK + 4 tests lents Qwen OK | `1711e6b` |
 | 3 | Whisper-base + MMS-TTS + Gradio v1 | ✅ terminé | 139 OK + essais réels (chaîne vocale, navigateur) | `18671e5` |
 | 4 | Journal / visualiseur | ✅ terminé | 144 OK + vérification dans le navigateur | `a9ac92b` |
-| 5 | Jeux de données | 🟡 partie locale terminée ; **téléchargements Colab en attente d'approbation** | 2215 OK (corpus, nombres, sélection MLS) | `bef7e57`, `f7159fa` |
+| 5 | Jeux de données | 🟡 partie locale terminée ; téléchargements **approuvés le 29/11/2026, pas encore exécutés** ; notebook 03 corrigé le 01/12/2026 | voir l'étape 9 | `bef7e57`, `f7159fa`, `f18482e`, correction : *commit suivant* |
 | 6 | NLU from scratch | ✅ terminé (entraîné sur CPU) ; évaluation finale sur test à faire à l'étape 9 | 2261 OK | `a08786b` |
 | 7 | STT from scratch | 🟡 code, boucle d'entraînement et notebook prêts ; **entraînement GPU en attente d'approbation** (après les données de l'étape 5) | inclus | `a08786b` |
 | 8 | TTS from scratch | ⛔ **bloqué** : date limite non fixée. Règles de budget et de repli codées et testées | inclus | `a08786b` |
-| 9 | Évaluation comparative | 🟡 outils prêts ; résultats de développement NLU + bout en bout obtenus (voir plus bas) ; résultats finaux STT/TTS en attente des données et entraînements | 2262 OK | *(ce commit)* |
+| 9 | Évaluation comparative | 🟡 outils prêts ; résultats de développement NLU + bout en bout obtenus (voir plus bas) ; résultats finaux STT/TTS en attente des données et entraînements | 2262 OK | `a7788aa` |
 
 ## Détail de l'étape 1
 - Données fictives : `data/orders/orders_seed.json` (30 clients, 60 commandes, tous les statuts, graine 42, générées par `tools/generate_orders_seed.py`), FAQ `data/faq/faq_fr.json` (10 entrées).
@@ -55,7 +55,9 @@ Référence : [architecture v5](01_analyse_et_architecture.md). Mis à jour à l
 Réalisé sans aucun téléchargement de données audio :
 - **Nombres français** (`text/numbers.py`) : chiffres ↔ lettres de 0 à 999 999, testés sur un aller-retour complet. Ils servent au corpus, à la normalisation équitable du WER (§5.2) et au NLU scratch.
 - **Corpus NLU** : 241 gabarits (`data/nlu/templates_fr.yaml`) → **7 985 train / 296 val / 256 test_synth**, graine 42, découpage par gabarit, valeurs réservées au test, variations « style STT » (minuscules, nombres en lettres, hésitations), BIO cohérent, manifest avec SHA-256. Guide d'annotation et protocole `test_humain` dans `data/nlu/README.md`.
-- **MLS plan B** : sélection sur métadonnées (`tools/mls_select_plan_b.py`) → 142 locuteurs (80 F / 62 M), 190 unités, ≈ 48,3 h estimées après plafond de 45 min. Logique d'application exacte du plafond testée (`data_prep/mls_selection.py`) et recopiée à l'identique dans le notebook.
+- **MLS plan B** : sélection sur métadonnées (`tools/mls_select_plan_b.py`) → 142 locuteurs (80 F / 62 M), 190 unités, ≈ 48,3 h estimées après plafond de 45 min. Logique testée (`data_prep/mls_selection.py`, `mls_extract.py`) et recopiée à l'identique dans le notebook.
+- **Correction du 01/12/2026** : l'ancien notebook 03 supposait des lignes MLS triées par locuteur, ce qui est faux ; ses tests utilisaient des données inventées triées. Réécrit en deux passes. Les tests exécutent maintenant les vraies cellules du notebook sur des lignes mélangées, avec coupure de session, et échouent sur l'ancien notebook. Détail : journal de l'architecture.
+- Encore non vérifié, possible seulement sur Colab : lecture distante des colonnes, décodage Opus, fréquence d'échantillonnage, durée. Notebook 05 : jamais testé sur le vrai ZIP.
 - **Notebooks Colab** prêts (non exécutés) : `notebooks/03_stt_data_prep.ipynb` (FLEURS + MLS plan B + test Opus) et `05_tts_data_prep.ipynb` (SIWIS : inventaire du ZIP, style neutre, contrôle des formats, 22,05 kHz). Générés par `tools/make_notebooks.py`.
 - **Enregistrements de l'équipe** : `app/record_eval.py` (code pseudonyme, consentement obligatoire, WAV 16 kHz) + `docs/consentement_enregistrement.md`. Les WAV sont exclus de Git par défaut.
 
@@ -124,7 +126,7 @@ Lecture :
 |---|---|---|
 | Téléchargements de datasets (FLEURS, MLS, SIWIS) sur Colab / Drive | ✅ **approuvé le 29/11/2026**, prêt à exécuter (`docs/GUIDE_COLAB.md`, paquet `tools/make_colab_bundle.py`) | Créer le compte Google dédié, déposer le dossier, exécuter les notebooks 03 et 05, me renvoyer `manifests/` |
 | Compte Mozilla Data Collective (Common Voice) | en attente | Lecture et acceptation des conditions par l'équipe |
-| Entraînements GPU (étapes 6 à 8) | en attente | Accord pour lancer sur Colab |
+| Entraînements GPU (étapes 7 et 8 ; l'étape 6 a été entraînée sur CPU) | en attente | Accord pour lancer sur Colab |
 | Étape 8 (TTS scratch) | **bloquée** | Date limite à fixer |
 | Compte Hugging Face (sauvegardes) | en attente | Création par l'équipe |
 | Dépôt distant GitHub | non configuré | Accord explicite |

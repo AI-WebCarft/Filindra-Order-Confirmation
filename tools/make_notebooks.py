@@ -11,7 +11,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 NB_DIR = ROOT / "notebooks"
-MLS_SELECTION_SOURCE = (ROOT / "src" / "voice_secretary" / "data_prep" / "mls_selection.py").read_text(encoding="utf-8")
 
 
 def md(text: str) -> dict:
@@ -60,127 +59,189 @@ print(f"Occupation du dossier projet sur Drive : {drive_usage_gb():.2f} Go (aler
 '''
 
 # ======================================================================================
+def embed_modules(rel_paths: list[str]) -> dict:
+    """Cellule qui recrée les modules testés du dépôt dans /content/vs (code identique à celui des tests)."""
+    files = {p: (ROOT / "src" / p).read_text(encoding="utf-8") for p in rel_paths}
+    return code(
+        "# Modules du dépôt, recopiés à l'identique par tools/make_notebooks.py (ne pas modifier ici)\n"
+        "import json, sys\nfrom pathlib import Path\n"
+        f"FILES = json.loads({json.dumps(json.dumps(files, ensure_ascii=False))})\n"
+        "for rel, src in FILES.items():\n"
+        "    p = Path('/content/vs') / rel\n"
+        "    p.parent.mkdir(parents=True, exist_ok=True)\n"
+        "    p.write_text(src, encoding='utf-8')\n"
+        "sys.path.insert(0, '/content/vs')\n"
+        "print(len(FILES), 'modules écrits')\n"
+    )
+
+
+MLS_MODULES = [
+    "voice_secretary/__init__.py",
+    "voice_secretary/data_prep/__init__.py",
+    "voice_secretary/data_prep/mls_selection.py",
+    "voice_secretary/data_prep/mls_extract.py",
+]
+
 NB03 = [
     md(r'''
 # 03 – Préparation des données STT (FLEURS + MLS French, plan B)
 
-**⚠️ Seuil d'approbation** : ce notebook télécharge ≈ 20 Go (MLS train 16,9 Go + FLEURS 2,9 Go), un fichier à la fois, sur le disque de Colab. Ne l'exécuter qu'après accord de l'équipe.
+**⚠️ Seuil d'approbation** : ce notebook télécharge ≈ 20 Go (MLS train 16,9 Go + FLEURS 2,9 Go), un fichier MLS à la fois. Si la lecture distante des colonnes est impossible, les fichiers MLS sont téléchargés deux fois (≈ 34 Go transférés), toujours un à la fois. Ne l'exécuter qu'après accord de l'équipe.
 
 Références : architecture v5, §4.1, §4.2 a-c, §4.5, §5.1.
-- **FLEURS `fr_fr`** : rien n'est stocké sur Drive (re-téléchargé à chaque session) ; on enregistre le manifest (ids, durées, transcriptions).
-- **MLS French, plan B** : sélection équilibrée par locuteur (plafond de 45 min, graine 42) préparée par `tools/mls_select_plan_b.py`. Ici, on applique le plafond **exactement** sur les `audio_duration` réelles. On conserve l'audio **Opus d'origine** (sans conversion) sur Drive (≈ 0,8 Go estimés).
-- Le notebook est **reprenable** : les shards déjà traités sont sautés (`shards.csv`).
+- **FLEURS `fr_fr`** : on enregistre le manifest, puis le cache local est supprimé.
+- **MLS French** : les lignes ne sont **ni triées ni groupées par locuteur**. Passe 1 : index des 34 fichiers (métadonnées) et sélection exacte. Passe 2 : extraction de l'audio retenu, en **Opus d'origine**.
+- **Reprise** : après une coupure, « Tout exécuter » saute les index et les fichiers déjà terminés **et vérifiés**. Seul le fichier en cours est retéléchargé.
+- Code : modules du dépôt recopiés à l'identique, testés par `tests/test_mls_selection.py` et `tests/test_notebook03_execution.py`.
 '''),
     code(COMMON_SETUP),
     code(r'''
 !pip -q install "datasets>=3" huggingface_hub pyarrow soundfile
-import pyarrow.parquet as pq, pandas as pd, numpy as np, io, soundfile as sf
-from huggingface_hub import hf_hub_download, list_repo_files
+import os
+os.environ["HF_HUB_DISABLE_XET"] = "1"     # téléchargement HTTP simple : aucun cache annexe ne s'accumule
+import io, pandas as pd, pyarrow.parquet as pq, soundfile as sf
+from huggingface_hub import HfFileSystem, hf_hub_download, list_repo_files
+
+GB = 1e9
+def free_gb(path):
+    return shutil.disk_usage(path).free / GB
+print(f"Libre : disque Colab {free_gb(LOCAL):.1f} Go, Drive {free_gb(DRIVE):.1f} Go")
+assert free_gb(LOCAL) >= 10, "Moins de 10 Go libres sur le disque Colab"
+assert free_gb(DRIVE) >= 3, "Moins de 3 Go libres sur Drive"
 '''),
+    embed_modules(MLS_MODULES),
     md("## 1. FLEURS `fr_fr` (benchmark commun – test figé)"),
     code(r'''
-from datasets import load_dataset
 FLEURS_REV = "70bb2e84b976b7e960aa89f1c648e09c59f894dd"   # révision figée (§4.2 a)
-fleurs = load_dataset("google/fleurs", "fr_fr", revision=FLEURS_REV, cache_dir=str(LOCAL / "hf"))
-rows = []
-for split in ("train", "validation", "test"):
-    # métadonnées seulement : la colonne audio est retirée pour ne pas décoder les 4 158 fichiers
-    for ex in fleurs[split].remove_columns(["audio"]):
-        rows.append({"split": split, "id": ex["id"], "num_samples": ex["num_samples"],
-                     "duree_s": ex["num_samples"] / 16000, "genre": ex["gender"],
-                     "transcription": ex["transcription"], "raw_transcription": ex["raw_transcription"]})
-man = pd.DataFrame(rows)
-(MANIFESTS / "fleurs").mkdir(exist_ok=True)
-man.to_csv(MANIFESTS / "fleurs" / "fleurs_fr_fr.csv", index=False)
+FLEURS_CSV = MANIFESTS / "fleurs" / "fleurs_fr_fr.csv"
+if not FLEURS_CSV.exists():
+    from datasets import load_dataset
+    fleurs = load_dataset("google/fleurs", "fr_fr", revision=FLEURS_REV, cache_dir=str(LOCAL / "fleurs"))
+    rows = []
+    for split in ("train", "validation", "test"):
+        # métadonnées seulement : la colonne audio est retirée pour ne pas décoder les 4 158 fichiers
+        for ex in fleurs[split].remove_columns(["audio"]):
+            rows.append({"split": split, "id": ex["id"], "num_samples": ex["num_samples"],
+                         "duree_s": ex["num_samples"] / 16000, "genre": ex["gender"],
+                         "transcription": ex["transcription"], "raw_transcription": ex["raw_transcription"]})
+    counts = pd.Series([r["split"] for r in rows]).value_counts().to_dict()
+    assert counts == {"train": 3193, "validation": 289, "test": 676}, counts
+    FLEURS_CSV.parent.mkdir(exist_ok=True)
+    tmp = FLEURS_CSV.with_suffix(".tmp")
+    pd.DataFrame(rows).to_csv(tmp, index=False)
+    os.replace(tmp, FLEURS_CSV)
+    del fleurs
+    shutil.rmtree(LOCAL / "fleurs", ignore_errors=True)
+man = pd.read_csv(FLEURS_CSV)
 print(man.groupby("split")["duree_s"].agg(["count", "sum"]).assign(heures=lambda d: d["sum"] / 3600))
+print(f"Libre sur Colab : {free_gb(LOCAL):.1f} Go")
 '''),
-    md(r'''
-## 2. MLS French – vérifications préalables (métadonnées, sans audio)
-On vérifie que les lignes sont **triées par identifiant** (locuteur_livre_segment) : c'est ce qui permet de traiter un locuteur à la fois. Si ce n'est pas le cas, la cellule s'arrête et la méthode en deux passes (section 2 bis) s'applique.
-'''),
+    md("## 2. MLS – plan de sélection et accès"),
     code(r'''
+from voice_secretary.data_prep.mls_extract import extract_shard, index_shard, load_index, publish, with_download
+from voice_secretary.data_prep.mls_selection import missing_units, select_segments
+
 REPO, REV = "facebook/multilingual_librispeech", "2e83e61823b4c47dcbcb1980bb88601274127609"
-cfg = json.loads((MANIFESTS / "mls_plan_b" / "selection_config.json").read_text())
-assert cfg["revision"] == REV
+EXPECTED_ROWS = 258213                         # train, vérifié sur l'API (§4.2 c)
+MIN_HOURS, MAX_HOURS = 30, 50                  # objectif du plan B
+PLAN_DIR = MANIFESTS / "mls_plan_b"
+OUT = DRIVE / "data" / "mls_plan_b"
+WORK = LOCAL / "mls"
+
+cfg = json.loads((PLAN_DIR / "selection_config.json").read_text(encoding="utf-8"))
+assert cfg["revision"] == REV and cfg["depot"] == REPO
 CAP_S = cfg["plafond_minutes_par_locuteur"] * 60
-plan = pd.read_csv(MANIFESTS / "mls_plan_b" / "chapitres_retenus.csv", dtype={"speaker_id": str, "chapter_id": str})
+plan = pd.read_csv(PLAN_DIR / "chapitres_retenus.csv", dtype={"speaker_id": str, "chapter_id": str})
 rank = {(r.speaker_id, r.chapter_id): r.ordre_tirage for r in plan.itertuples()}
+assert len(rank) == len(plan) == cfg["unites_retenues"]
 train_files = sorted(f for f in list_repo_files(REPO, repo_type="dataset", revision=REV)
                      if f.startswith("french/train-"))
 assert len(train_files) == 34, len(train_files)
+
+fs = HfFileSystem()
+def open_remote(name):                         # lecture de colonnes par plages, sans l'audio
+    return fs.open(f"datasets/{REPO}@{REV}/{name}", "rb", block_size=1 << 20)
+
+def download(name, dest):                      # vrai fichier dans `dest` (pas un lien vers un cache)
+    return hf_hub_download(REPO, name, repo_type="dataset", revision=REV, local_dir=str(dest))
+
 print(len(plan), "unités candidates,", plan.speaker_id.nunique(), "locuteurs ; plafond", CAP_S / 60, "min")
 '''),
-    md(r'''
-## 3. Extraction shard par shard (reprenable)
-Pour chaque shard : téléchargement (≈ 0,5 Go) → lecture → lignes des unités candidates mises en **tampon par locuteur** → quand un locuteur est complet, plafond **exact** appliqué (ordre : rang de tirage de l'unité, puis n° de segment ; on garde tant que la somme des `audio_duration` reste ≤ plafond) → écriture des lignes retenues → suppression du shard.
-'''),
-    md("Logique de sélection : copie exacte de `src/voice_secretary/data_prep/mls_selection.py` (testée par `tests/test_mls_selection.py`)."),
-    code(MLS_SELECTION_SOURCE),
+    md("## 3. Passe 1 – index des 34 fichiers (sans audio) et sélection exacte"),
     code(r'''
-OUT = DRIVE / "data" / "mls_plan_b"            # audio Opus retenu (Parquet)
-OUT.mkdir(parents=True, exist_ok=True)
-COLS = ["id", "speaker_id", "chapter_id", "audio_duration", "transcript", "audio"]
-selector = SpeakerCapSelector(rank, CAP_S)
-shard_rows = []
-# Remarque : la reprise après coupure suppose de rejouer depuis le début du locuteur ouvert ;
-# en pratique, relancer cette cellule entière (les parts déjà écrites sont écrasées à l'identique).
-for i, fname in enumerate(train_files):
+index_paths = [OUT / "index" / f"{Path(f).stem}.parquet" for f in train_files]
+for name, path in zip(train_files, index_paths):
     t0 = time.time()
-    local = hf_hub_download(REPO, fname, repo_type="dataset", revision=REV, cache_dir=str(LOCAL / "hf"))
-    table = pq.read_table(local, columns=COLS)
-    rows = table.to_pandas().to_dict("records")
-    for r in rows:
-        r["shard"] = fname
-    kept = selector.add_shard(rows)
-    del rows, table
-    if kept:
-        pd.DataFrame(kept).to_parquet(OUT / f"part-{i:02d}.parquet", index=False)
-    shard_rows.append({"fichier": fname, "octets": os.path.getsize(local), "sha256": sha256(local),
-                       "lignes_retenues": len(kept)})
-    pd.DataFrame(shard_rows).to_csv(MANIFESTS / "mls_plan_b" / "shards.csv", index=False)
-    os.remove(local)                                # suppression immédiate du shard
-    print(f"{fname}: {len(kept)} segments retenus, {time.time() - t0:.0f} s, Drive {drive_usage_gb():.2f} Go")
-kept = selector.flush()                             # dernier locuteur
-if kept:
-    pd.DataFrame(kept).to_parquet(OUT / "part-last.parquet", index=False)
+    index_shard(name, path, WORK, open_remote, download)
+    print(f"{name} : index prêt, {time.time() - t0:.0f} s, libre sur Colab {free_gb(LOCAL):.1f} Go")
+index = load_index(train_files, index_paths)
+assert len(index) == EXPECTED_ROWS, f"{len(index)} lignes au lieu de {EXPECTED_ROWS}"
+
+kept = select_segments(index, rank, CAP_S)
+hours = sum(r["audio_duration"] for r in kept) / 3600
+absent = missing_units(index, rank)
+lost = sorted(set(plan.speaker_id) - {r["speaker_id"] for r in kept})
+print(f"{len(kept)} segments, {hours:.2f} h, {len({r['speaker_id'] for r in kept})} locuteurs")
+print(len(absent), "unité(s) du plan absente(s) des données :", absent)
+assert not lost, f"Locuteurs sans aucun segment : {lost}"
+assert MIN_HOURS <= hours <= MAX_HOURS, f"{hours:.2f} h : hors de l'objectif {MIN_HOURS}-{MAX_HOURS} h"
 '''),
-    md("## 4. Manifests de reproductibilité (§4.2 b)"),
+    md("## 4. Passe 2 – extraction de l'audio retenu (reprise automatique)"),
     code(r'''
-meta = pd.concat([pd.read_parquet(p, columns=["id", "speaker_id", "chapter_id", "audio_duration", "transcript", "shard"])
-                  for p in sorted(OUT.glob("part-*.parquet"))])
-d = MANIFESTS / "mls_plan_b"
-meta.to_csv(d / "segments_selectionnes.csv", index=False)
+by_shard = {f: [r for r in kept if r["shard"] == f] for f in train_files}
+parts = [OUT / f"part-{i:02d}.parquet" for i in range(len(train_files))]
+unexpected = sorted(p.name for p in OUT.glob("part-*.parquet") if p not in parts)
+assert not unexpected, f"Fichiers inattendus dans {OUT} : {unexpected}"
+receipts = []
+for name, part in zip(train_files, parts):
+    t0 = time.time()
+    receipts.append(extract_shard(name, by_shard[name], part, OUT / "recus" / f"{part.stem}.json", WORK, download))
+    print(f"{name} : {receipts[-1]['lignes_retenues']} segments, {time.time() - t0:.0f} s, "
+          f"libre Colab {free_gb(LOCAL):.1f} Go / Drive {free_gb(DRIVE):.1f} Go")
+'''),
+    md("## 5. Contrôle final et manifests de reproductibilité (§4.2 b)"),
+    code(r'''
+meta = pd.concat([pq.read_table(p, columns=["id", "speaker_id", "chapter_id", "audio_duration", "transcript",
+                                            "shard", "ligne"]).to_pandas() for p in parts], ignore_index=True)
+assert meta.id.is_unique and set(meta.id) == {r["id"] for r in kept}, "parts différentes de la sélection"
+meta["speaker_id"] = meta.speaker_id.astype(str)
 per = meta.groupby("speaker_id")["audio_duration"].sum().div(60).rename("minutes").reset_index()
-per = per.merge(plan.drop_duplicates("speaker_id")[["speaker_id", "gender"]], on="speaker_id")
-per.to_csv(d / "totaux_par_locuteur.csv", index=False)
-assert per.minutes.max() <= cfg["plafond_minutes_par_locuteur"] + 1e-6, "plafond dépassé"
-heures = meta.audio_duration.sum() / 3600
-(d / "RESUME.md").write_text(
-    f"# MLS French – plan B\n\n- Heures retenues : {heures:.2f} h\n- Segments : {len(meta)}\n"
-    f"- Locuteurs : {meta.speaker_id.nunique()} ({per.groupby('gender').size().to_dict()})\n"
-    f"- Plafond : {cfg['plafond_minutes_par_locuteur']} min/locuteur, graine {cfg['seed']}, révision {REV}\n"
-    f"- Date : {time.strftime('%Y-%m-%d')}\n- Attribution : MLS (Pratap et al., 2020), CC BY 4.0\n")
-print((d / "RESUME.md").read_text(), f"Drive : {drive_usage_gb():.2f} Go")
-'''),
-    md("## 5. Décodage Opus et fréquence d'échantillonnage (à vérifier AVANT tout entraînement – §4.2 c)"),
-    code(r'''
-sample = pd.read_parquet(sorted(OUT.glob("part-*.parquet"))[0]).head(10)
-for r in sample.itertuples():
-    audio = r.audio
-    data, sr = sf.read(io.BytesIO(audio["bytes"]))
-    print(r.id, "sr =", sr, "canaux =", 1 if data.ndim == 1 else data.shape[1],
-          f"durée décodée {len(data) / sr:.2f} s vs audio_duration {r.audio_duration:.2f} s")
-# Si sf.read échoue : essayer `!apt -qq install ffmpeg` + librosa.load(io.BytesIO(...)) ; sinon conversion FLAC unique (§4.2 c).
+assert per.minutes.max() <= CAP_S / 60 + 1e-6, "plafond dépassé"
+per = per.merge(plan.drop_duplicates("speaker_id")[["speaker_id", "gender"]], on="speaker_id", validate="1:1")
+meta.to_csv(PLAN_DIR / "segments_selectionnes.csv", index=False)
+per.to_csv(PLAN_DIR / "totaux_par_locuteur.csv", index=False)
+pd.DataFrame(receipts).to_csv(PLAN_DIR / "shards.csv", index=False)
+size_gb = sum(p.stat().st_size for p in parts) / GB
+(PLAN_DIR / "RESUME.md").write_text(
+    f"# MLS French – plan B\n\n- Heures retenues : {meta.audio_duration.sum() / 3600:.2f} h\n- Segments : {len(meta)}\n"
+    f"- Locuteurs : {len(per)} ({per.groupby('gender').size().to_dict()})\n"
+    f"- Plafond : {CAP_S / 60} min/locuteur, graine {cfg['seed']}, révision {REV}\n"
+    f"- Unités du plan absentes des données : {absent}\n- Taille sur Drive : {size_gb:.2f} Go\n"
+    f"- Date : {time.strftime('%Y-%m-%d')}\n- Attribution : MLS (Pratap et al., 2020), CC BY 4.0\n", encoding="utf-8")
+print((PLAN_DIR / "RESUME.md").read_text(encoding="utf-8"))
 '''),
     md("## 6. MLS dev / test (tests complémentaires, 2 × 157 Mo)"),
     code(r'''
+def save_split(local, split):
+    table = pq.read_table(local, columns=["id", "speaker_id", "audio_duration", "transcript"])
+    assert table.num_rows == {"dev": 2416, "test": 2426}[split], table.num_rows
+    publish(local, OUT / f"{split}.parquet")
+    table.to_pandas().to_csv(PLAN_DIR / f"{split}_manifest.csv", index=False)   # écrit en dernier
+
 for split in ("dev", "test"):
-    local = hf_hub_download(REPO, f"french/{split}-00000-of-00001.parquet", repo_type="dataset",
-                            revision=REV, cache_dir=str(LOCAL / "hf"))
-    shutil.copy(local, OUT / f"{split}.parquet")
-    pq.read_table(local, columns=["id", "speaker_id", "audio_duration", "transcript"]).to_pandas() \
-      .to_csv(MANIFESTS / "mls_plan_b" / f"{split}_manifest.csv", index=False)
-print(f"Drive : {drive_usage_gb():.2f} Go")
+    if not (PLAN_DIR / f"{split}_manifest.csv").exists():
+        with_download(f"french/{split}-00000-of-00001.parquet", download, WORK, lambda p, s=split: save_split(p, s))
+print(f"Libre sur Drive : {free_gb(DRIVE):.1f} Go")
+'''),
+    md("## 7. Décodage Opus et fréquence d'échantillonnage (à vérifier AVANT tout entraînement – §4.2 c)"),
+    code(r'''
+sample = pd.concat([pd.read_parquet(p, columns=["id", "audio", "audio_duration"]).head(1) for p in parts]).head(10)
+for r in sample.itertuples():
+    data, sr = sf.read(io.BytesIO(r.audio["bytes"]))
+    print(r.id, "sr =", sr, "canaux =", 1 if data.ndim == 1 else data.shape[1],
+          f"durée décodée {len(data) / sr:.2f} s vs audio_duration {r.audio_duration:.2f} s")
+    assert abs(len(data) / sr - r.audio_duration) < 0.2, f"durée décodée incohérente pour {r.id}"
+# Si cette cellule échoue, ne pas contourner : envoyer le message (solution de repli au §4.2 c).
 '''),
 ]
 
@@ -301,22 +362,6 @@ print(neutral.split_officiel.value_counts(), f"Drive : {drive_usage_gb():.2f} Go
 ZIP.unlink(); shutil.rmtree(SRC)
 '''),
 ]
-
-
-def embed_modules(rel_paths: list[str]) -> dict:
-    """Cellule qui recrée les modules testés du dépôt dans /content/vs (code identique à celui des tests)."""
-    files = {p: (ROOT / "src" / p).read_text(encoding="utf-8") for p in rel_paths}
-    return code(
-        "# Modules du dépôt, recopiés à l'identique par tools/make_notebooks.py (ne pas modifier ici)\n"
-        "import json, sys\nfrom pathlib import Path\n"
-        f"FILES = json.loads({json.dumps(json.dumps(files, ensure_ascii=False))})\n"
-        "for rel, src in FILES.items():\n"
-        "    p = Path('/content/vs') / rel\n"
-        "    p.parent.mkdir(parents=True, exist_ok=True)\n"
-        "    p.write_text(src, encoding='utf-8')\n"
-        "sys.path.insert(0, '/content/vs')\n"
-        "print(len(FILES), 'modules écrits')\n"
-    )
 
 
 STT_MODULES = [

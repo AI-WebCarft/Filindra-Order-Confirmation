@@ -4,9 +4,15 @@
 
 ## Journal des modifications
 
+### Correction du 01/12/2026 – sélection MLS (remplace les mentions antérieures)
+- **Erreur corrigée** : il avait été supposé, à tort, que les lignes MLS étaient triées par locuteur. Vérifié sur l'API Hugging Face (13 positions) : elles ne sont **ni triées ni groupées** (le locuteur 12709 apparaît vers les lignes 40 000 et 258 190). L'ancien notebook 03 se serait arrêté. Il n'a jamais été exécuté sur les données MLS.
+- **Autres affirmations fausses corrigées** : la « méthode en deux passes » citée comme repli n'existait pas ; la suppression ne retirait qu'un lien du cache (≈ 17 Go se seraient accumulés) ; la reprise ne sautait pas les fichiers terminés.
+- **Nouvelle méthode** : passe 1, index des 34 fichiers (métadonnées) et sélection exacte ; passe 2, extraction, reprise vérifiée (taille, SHA-256, identifiants) et suppression réelle. Code : `data_prep/mls_selection.py` et `mls_extract.py`.
+- **Inchangés** : plafond de 45 min, graine 42, plan de 190 unités, 142 locuteurs, ≈ 48,3 h estimées. La durée exacte sera connue après la passe 1.
+
 ### Ajustements pendant le développement (29/11/2026)
 - Étape 1 – §2.4 : ajout du slot `article` à la liste fermée. Il est nécessaire au contrôle 4 du §2.3 (« article présent dans la commande ») quand une commande contient plusieurs articles.
-- Étape 5 – §4.2 b : dans les fichiers Parquet de Hugging Face, `chapter_id` est l'identifiant de **livre** (`BOOK ID` de `metainfo.txt`). L'unité de sélection est donc (locuteur, livre). Les candidats représentent ≈ 171 h selon `metainfo.txt`. Le plafond exact est appliqué locuteur par locuteur, avec un tampon d'un seul locuteur à la fois. Résultat estimé inchangé : ≈ 48,3 h, 142 locuteurs (plafond 45 min). Logique testée : `src/voice_secretary/data_prep/mls_selection.py`.
+- Étape 5 – §4.2 b : dans les fichiers Parquet de Hugging Face, `chapter_id` est l'identifiant de **livre** (`BOOK ID` de `metainfo.txt`). L'unité de sélection est donc (locuteur, livre). Les candidats représentent ≈ 171 h selon `metainfo.txt`. Le plafond exact est appliqué par locuteur sur l'index complet (voir la correction du 01/12/2026). Résultat estimé inchangé : ≈ 48,3 h, 142 locuteurs (plafond 45 min). Logique testée : `src/voice_secretary/data_prep/mls_selection.py`.
 - Étape 5 – §4.5 : en plan B, l'audio MLS est conservé en Opus d'origine (≈ 0,8 Go estimés, dans l'enveloppe STT de 3,5 Go).
 
 ### v4 → v5
@@ -417,7 +423,7 @@ Il existe trois façons d'obtenir des données. Elles n'ont pas le même coût :
 |---|---|---|---|---|
 | FLEURS `fr_fr` | Parquet sur HF | ✅ possible (format Parquet standard) — à tester sur 5 exemples | ✅ par shard. Nombre et taille des shards à vérifier | **Téléchargement complet** des 3 splits (≈ 2,94 Go, vérifié) sur Colab : c'est petit et cela permet un échantillonnage exact |
 | Common Voice 27.0 FR | Archive MDC (≈ 28,55 Go) | ❌ pas de streaming connu | ⏳ inconnu : à vérifier dans la documentation de l'API MDC | **Seulement si la porte de décision du §4.2 b est franchie**, y compris la vérification que l'extraction sélective du sous-ensemble est possible. Sinon → **Plan B** (MLS + FLEURS), qui ne dépend d'aucune possibilité non vérifiée |
-| MLS French | 34 shards Parquet de 486 à 510 Mo (train, 16,91 Go au total, vérifié) | ✅ possible (format Parquet) — non utilisé | ✅ par shard (`hf_hub_download` d'un fichier) | **Traitement séquentiel des 34 shards**, un par un : téléchargement d'un shard, extraction des lignes sélectionnées, suppression du shard. Le pic disque est d'un seul shard. Option à tester : lecture des seules colonnes `speaker_id`/`chapter_id` à distance pour sauter les shards inutiles. Plan B : 35,6 à 48,3 h équilibrées par locuteur ; plan A : complément optionnel |
+| MLS French | 34 shards Parquet de 486 à 510 Mo (train, 16,91 Go au total, vérifié) | ✅ possible (format Parquet) — non utilisé | ✅ par shard (`hf_hub_download` d'un fichier) | **Deux passes** : (1) index des métadonnées des 34 shards, lu à distance par colonnes, sinon par téléchargement un par un ; (2) extraction des lignes sélectionnées, un shard à la fois, supprimé ensuite. Plan B : 35,6 à 48,3 h équilibrées par locuteur ; plan A : complément optionnel |
 | SIWIS | ZIP unique de **2,67 Go** sur DataShare | ❌ | ⏳ lecture par plages HTTP non vérifiée, donc on ne compte pas dessus | **Téléchargement complet du ZIP** sur le disque Colab, puis extraction du seul sous-ensemble retenu, puis suppression du ZIP |
 
 ### 4.2 Fiches des datasets
@@ -530,13 +536,11 @@ On ne tente **aucune** astuce non vérifiée (extraction pendant le télécharge
    - Pour chaque locuteur du `train`, ses chapitres sont **mélangés avec la graine 42**.
    - On les prend dans cet ordre en additionnant leurs minutes, **jusqu'au premier chapitre qui fait atteindre ou dépasser le plafond, inclus**. Ce dernier chapitre est le « chapitre de bord ».
    - Un locuteur dont le total est sous le plafond est pris en entier.
-2. **Extraction des candidats** (Colab, shard par shard) : on conserve toutes les lignes des couples `(speaker_id, chapter_id)` retenus, avec leur colonne `audio_duration`.
-   - Le surplus temporaire est d'au plus un chapitre de bord par locuteur.
-   - Estimation : ≈ 13,5 min par chapitre en moyenne (1 076,58 h / 4 770 chapitres), soit ≈ +32 h et ≈ +0,5 Go Opus au maximum, sur le disque Colab uniquement.
-3. **Application exacte du plafond, après lecture des 34 shards** : pour chaque locuteur, les segments sont classés par ordre des chapitres (étape 1) puis par numéro de segment (fin de l'`id`). On les garde **tant que la somme des `audio_duration` réelles reste ≤ plafond**. Le premier segment qui ferait dépasser le plafond est exclu, ainsi que tous les suivants.
+2. **Passe 1 – index** (Colab) : `id`, `speaker_id`, `chapter_id` et `audio_duration` des 258 213 lignes des 34 shards, sans audio. L'ordre des lignes n'est pas supposé. Doublons, durées invalides et incohérences arrêtent le notebook.
+3. **Application exacte du plafond, sur l'index complet** : pour chaque locuteur, les segments sont classés par ordre des chapitres (étape 1) puis par numéro de segment (fin de l'`id`). On les garde **tant que la somme des `audio_duration` réelles reste ≤ plafond**. Le premier segment qui ferait dépasser le plafond est exclu, ainsi que tous les suivants.
    - Le plafond est ainsi **strictement respecté** sur les durées réelles (et non sur les minutes de `metainfo.txt`, qui incluent des silences).
    - Le chapitre de bord est en général **tronqué** : seuls ses premiers segments sont gardés.
-4. **Suppression** des lignes candidates non retenues sur le disque Colab. Seul le sous-ensemble final est copié sur Drive.
+4. **Passe 2 – extraction** : seules les lignes sélectionnées sont lues dans chaque shard et copiées sur Drive (écriture atomique). Le shard est ensuite supprimé du disque Colab.
 
 **Règle de reproductibilité : manifest obligatoire `data/manifests/mls_plan_b/`** (versionné sur GitHub, sans audio)
 
@@ -582,10 +586,10 @@ Estimation de contrôle : 258 213 × 14,97 s ≈ 1 074 h, cohérent avec les 1 0
 | **Fréquence d'échantillonnage des fichiers Opus** (non indiquée dans les métadonnées) | Décoder **un seul** exemple sur Colab et lire la fréquence et le nombre de canaux. Si elle diffère de 16 kHz, rééchantillonnage à 16 kHz au chargement |
 | **Décodage Opus** sur Colab (`soundfile`/libsndfile ou `torchaudio`) | Décoder 10 exemples et comparer la durée décodée avec `audio_duration`. Si ça échoue : une autre bibliothèque déjà présente sur Colab (ex. `ffmpeg`), sinon conversion unique en FLAC (le budget Drive passe alors à ≈ 2,3 à 3,0 Go, couvert par l'enveloppe du §4.5) |
 | Durée réelle du transfert des 16,91 Go | Chronométrer le premier shard et extrapoler |
-| Lecture des seules colonnes `speaker_id`/`chapter_id` à distance (optimisation) | Test sur un shard. Si ça échoue, on reste au traitement séquentiel complet |
+| Lecture des colonnes de métadonnées à distance (passe 1) | Essayée automatiquement. En cas d'échec, le fichier est téléchargé : ≈ 34 Go transférés au total pour MLS au lieu de ≈ 17 Go |
 
 ➡️ **Action recommandée**
-- **Plan B** : **source principale** d'entraînement STT, selon la règle de sélection et le manifest du §4.2 b. Traitement séquentiel des 34 shards : `hf_hub_download(repo_id="facebook/multilingual_librispeech", repo_type="dataset", filename="french/train-000NN-of-00034.parquet", revision=<révision figée>)`, extraction des lignes retenues, suppression du shard.
+- **Plan B** : **source principale** d'entraînement STT, selon la règle de sélection et le manifest du §4.2 b. Deux passes (index puis extraction) avec `hf_hub_download(…, local_dir=<dossier du shard>)`, révision figée, et suppression du dossier après chaque shard.
 - **Stockage** : le sous-ensemble est conservé **en Opus d'origine, sans conversion**. La source étant déjà compressée avec pertes, une conversion en FLAC multiplierait la taille par ≈ 5 sans gain de qualité.
 - **Plan A** : complément optionnel, avec la même règle de sélection, seulement après les entraînements sur FLEURS et Common Voice.
 
@@ -738,11 +742,8 @@ Ce qu'on en déduit :
 
 **Disque temporaire Colab (≠ Drive)**
 - **Plan A** : le pic vient de Common Voice (archive de 28,55 Go + extraction). Il conditionne la porte de décision du §4.2 b (seuil : 35 Go libres) et est vérifié avec `df -h` avant tout téléchargement.
-- **Plan B** : le pic est ≈ **5 Go** (estimation), répartis ainsi :
-  - 1 shard MLS de 0,51 Go au plus (vérifié) ;
-  - les lignes candidates, ≈ 0,76 Go retenus + ≈ 0,5 Go de chapitres de bord (estimation) ;
-  - FLEURS `fr_fr`, 2,94 Go (vérifié).
-- **Volume total transféré en plan B** : 16,91 Go (MLS train) + 0,31 Go (MLS dev et test) + 2,94 Go (FLEURS), soit ≈ 20,2 Go (tailles vérifiées ; durée non vérifiée).
+- **Plan B** : le pic est ≈ **6 Go** (estimation), dû à FLEURS (2,94 Go téléchargés + ≈ 3 Go convertis), supprimé avant MLS. Pour MLS, un seul shard à la fois (0,51 Go au plus, vérifié) et sa part extraite. Le notebook exige 10 Go libres et affiche l'espace restant.
+- **Volume total transféré en plan B** : 16,91 Go (MLS train) + 0,31 Go (MLS dev et test) + 2,94 Go (FLEURS), soit ≈ 20,2 Go, ou ≈ 37 Go si la lecture distante des colonnes est impossible (tailles vérifiées ; durée non vérifiée).
 
 ### 4.6 Attribution des licences CC BY 4.0
 
@@ -842,8 +843,8 @@ Rien dans ce tableau ne bloque l'étape 0. Chaque point a une méthode de vérif
 | 6 | Fréquence d'échantillonnage des MP3 Common Voice | Aucun (rééchantillonnage) | `torchaudio.info` sur 10 fichiers | Étape 5 (plan A) |
 | 7 | **MLS : fréquence d'échantillonnage des fichiers Opus** | Rééchantillonnage à 16 kHz au chargement | Décodage d'un exemple sur Colab | **Étape 5, avant l'entraînement** |
 | 8 | **MLS : décodage Opus sur Colab** (`soundfile`/`torchaudio`) | Autre bibliothèque présente sur Colab, sinon conversion unique en FLAC (≈ 2,3 à 3,0 Go, dans l'enveloppe de 3,5 Go) | Décodage de 10 exemples, durée comparée à `audio_duration` | **Étape 5, avant l'entraînement** |
-| 9 | MLS : durée de transfert des 16,91 Go du train | Extraction répartie sur plusieurs sessions (le manifest permet la reprise shard par shard) | Chronométrage du premier shard | Étape 5 |
-| 10 | MLS : lecture des seules colonnes `speaker_id`/`chapter_id` à distance (optimisation) | Aucun : traitement séquentiel complet | Test sur un shard | Étape 5 (facultatif) |
+| 9 | MLS : durée de transfert des 16,91 Go du train | Extraction répartie sur plusieurs sessions (reprise vérifiée shard par shard) | Chronométrage du premier shard | Étape 5 |
+| 10 | MLS : lecture des colonnes de métadonnées à distance (passe 1) | Transfert MLS doublé (≈ 34 Go), fichier par fichier | Essai automatique dans le notebook 03 | Étape 5 |
 | 11 | MLS : durée exacte retenue après application du plafond sur les `audio_duration` réelles (35,6 à 48,3 h estimées d'après `metainfo.txt`, qui inclut des silences) | Légèrement moins d'heures : choix du plafond de 45 min si besoin | `RESUME.md` du manifest | Étape 5 |
 | 12 | SIWIS : correspondance fichiers ↔ sous-ensembles, contenu de `lists/`, encodage du texte. **La durée du sous-ensemble neutre (≈ 9h10 / 8h37) reste une estimation** tirée du tableau de l'Overview | Ajustement du sous-ensemble TTS et du budget Drive | Liste des fichiers du ZIP + `soundfile.info` + lecture d'échantillons, sur Colab | Étape 5 |
 | 13 | FLEURS `fr_fr` : nombre de locuteurs et shards | Faible | API `datasets-server`, `list_repo_files` | Étape 5 |

@@ -39,7 +39,7 @@ Index du ZIP, README, listes et quelques textes lus par plages HTTP (4,42 Mo, **
 | Durée neutre | ≈ 9,17 h ; ≤ 10 s : **8 040 segments, ≈ 8,77 h** (135 `book` écartés) | 🟦 estimé par la taille des fichiers, à mesurer sur Colab |
 | Découpage train/dev/test | **absent** : le README l'annonce, mais `lists/` ne contient que `*_all.list` par partie | ✅ vérifié |
 
-**Écart proposé, à valider par l'équipe** : sans liste officielle, découpage propre au projet, par type, graine 42, 2,5 % dev et 2,5 % test (≈ 0,22 h chacun, ≈ 8,3 h de train). Deux textes égaux à la casse, aux accents et à la ponctuation près restent dans le même split. Aucun résultat ne peut être présenté comme obtenu sur « le test officiel SIWIS ».
+**Écart validé par l'équipe le 01/12/2026** : sans liste officielle, découpage propre au projet, par type, graine 42, 90 % train, 5 % dev, 5 % test (≈ 7,9 h, 0,44 h et 0,44 h estimées). Deux textes égaux à la casse, aux accents et à la ponctuation près restent dans le même split. Aucun résultat ne peut être présenté comme obtenu sur « le test officiel SIWIS ».
 
 **Stockage** : FLAC 22,05 kHz mono 16 bits regroupés par 500 dans des fichiers Parquet (au lieu de ≈ 8 000 petits fichiers sur Drive).
 
@@ -817,7 +817,7 @@ Où l'attribution apparaît : `README.md` du dépôt (section « Données et lic
 | Common Voice FR (plan A uniquement) | sous-ensemble du `train` officiel | échantillon du `dev` officiel | échantillon de 2 000 clips du `test` officiel (**test complémentaire**) | Découpages officiels, sans locuteur commun **à confirmer** (§4.2 b) |
 | MLS French (plan B uniquement) | sous-ensemble équilibré par locuteur du `train` officiel (§4.2 b) | `dev` officiel (2 416 énoncés) | `test` officiel (2 426 énoncés, **test complémentaire**) | Découpages officiels MLS : **aucun locuteur commun** entre train, dev et test (vérifié dans `metainfo.txt`) |
 | FLEURS fr_fr | `train` | `validation` | `test` (**benchmark commun**) | Découpages officiels |
-| SIWIS | 95 % | 2,5 % | 2,5 % | Découpage **propre au projet** (aucune liste officielle), par type, graine 42. Phrases de test jamais vues |
+| SIWIS | 90 % | 5 % | 5 % | Découpage **propre au projet** (aucune liste officielle), par type, graine 42. Phrases de test jamais vues |
 | Audio de l'équipe | – | – | 100 % | Jamais utilisé pour l'entraînement |
 
 - Toutes les listes sont générées une seule fois (graine 42), puis enregistrées avec leur empreinte SHA-256 dans `data/manifests/`.

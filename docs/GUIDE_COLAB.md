@@ -42,7 +42,7 @@ Durée totale estimée : **1 à 2 h** (davantage si la lecture distante est impo
 
 ## 3. Notebook 05 – TTS (SIWIS)
 
-> ⚠️ **Version du 01/12/2026 uniquement** : l'ancienne version ne fonctionne pas. Remplacer d'abord `VoiceSecretary/notebooks/05_tts_data_prep.ipynb` sur Drive. Ne rien lancer avant d'avoir validé le découpage (architecture, « Correction du 01/12/2026 – SIWIS »).
+> ⚠️ **Version du 01/12/2026 uniquement** : l'ancienne version ne fonctionne pas. Remplacer d'abord `VoiceSecretary/notebooks/05_tts_data_prep.ipynb` sur Drive. Découpage validé : 90 / 5 / 5 %.
 
 1. Ouvrir `VoiceSecretary/notebooks/05_tts_data_prep.ipynb` de la même façon, sans GPU. **Exécution → Tout exécuter**. Aucun lien à coller.
 2. Ce qui se passe :

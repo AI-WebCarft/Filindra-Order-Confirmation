@@ -125,7 +125,7 @@ def env(tmp_path, server, monkeypatch, good):
 # ------------------------------------------------------------------ valeurs relevées
 def test_real_constants():
     assert S.ZIP_BYTES == 2_868_830_753 and S.ZIP_MD5 == "4328f1e7b731fc6dd0654947221d1a18"
-    assert sum(S.EXPECTED.values()) == 8175 and (S.SRC_SR, S.SR, S.MAX_S, S.SEED) == (44100, 22050, 10.0, 42)
+    assert sum(S.EXPECTED.values()) == 8175 and (S.SRC_SR, S.SR, S.MAX_S, S.SEED, S.HELD_OUT) == (44100, 22050, 10.0, 42, 0.05)
 
 
 # ------------------------------------------------------------------ chemin nominal
@@ -380,7 +380,7 @@ def test_split_is_reproducible_stratified_and_leak_free():
     for kind in ("parl", "book"):
         g = [r["split"] for r in a if r["type"] == kind]
         for s in ("dev", "test"):
-            assert 0.02 < g.count(s) / len(g) < 0.032
+            assert 0.043 < g.count(s) / len(g) < 0.06
     for d in ([0, 1], [1, 0]):                                                # texte commun à deux types
         rows = [{"id": f"{i}", "type": ("parl", "book")[i], "texte": "x"} for i in d] + rows_(60)
         S.assign_splits(rows)

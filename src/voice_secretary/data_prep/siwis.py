@@ -28,7 +28,7 @@ ROOT = "SiwisFrenchSpeechSynthesisDatabase"
 EXPECTED = {("1", "parl"): 4500, ("2", "book"): 3500, ("2", "siwis"): 75, ("2", "sus"): 100}
 
 SRC_SR, SR, MAX_S = 44100, 22050, 10.0
-SEED, HELD_OUT, PER_PART = 42, 0.025, 500              # 2,5 % dev + 2,5 % test par type
+SEED, HELD_OUT, PER_PART = 42, 0.05, 500               # 5 % dev + 5 % test par type (validé le 01/12/2026)
 FIELDS = ["id", "type", "partie", "echantillons_44k", "duree_s", "crete", "texte", "split", "part"]
 _WAV = re.compile(rf"{ROOT}/wavs/part(\d)/(neut_(parl|book|siwis|sus)_s\d\d_\d{{4}})\.wav")
 

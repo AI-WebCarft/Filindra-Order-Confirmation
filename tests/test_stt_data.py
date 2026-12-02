@@ -410,6 +410,9 @@ def test_nothing_runs_without_approval(nb):
 def test_m0_failure_stops_everything(nb):
     with pytest.raises(AssertionError, match="M0 NON ATTEINT"):
         nb.run(m0=0.0)
+    diag = json.loads((nb.drive.root / "checkpoints/stt_scratch/m0_diagnostic.json").read_text(encoding="utf-8"))
+    assert len(diag["phrases"]) == 20 and {"reference", "prediction", "blancs", "trames_par_caractere"} <= set(diag["phrases"][0])
+    assert diag["resultat"]["best_wer"] >= 0 and "perte_par_caractere" in diag["phrases"][0]
     assert not list((nb.drive.root / "checkpoints").rglob("*.pt")) and not (nb.drive.root / "models").exists()
     assert json.loads((nb.drive.root / "checkpoints" / "gpu_stt.json").read_text())["secondes"] > 0
 
@@ -470,7 +473,7 @@ def trial(nb, **k):
 def test_trial_is_the_default_and_stops_before_training(nb, capsys):
     trial(nb)
     ck = nb.drive.root / "checkpoints" / "stt_scratch"
-    assert sorted(p.name for p in ck.iterdir()) == ["m0.json", "vitesse.json"]     # ni plan, ni checkpoint, ni modèle
+    assert sorted(p.name for p in ck.iterdir()) == ["m0.json", "m0_diagnostic.json", "vitesse.json"]     # ni plan, ni checkpoint, ni modèle
     assert not (nb.drive.root / "models").exists() and "test" not in nb.loads and nb.whisper == 0
     m = json.loads((ck / "vitesse.json").read_text(encoding="utf-8"))
     assert m["s_par_pas"] > 0 and m["s_par_validation"] > 0 and len(m["pertes_reprise"]) == 3 and m["gpu"] == "cpu"
@@ -553,3 +556,12 @@ def test_leak_stops_before_gpu(nb):
     with pytest.raises(ValueError, match="audio figure"):
         nb.run()
     assert not (nb.drive.root / "checkpoints").exists()
+
+
+def test_m0_uses_a_constant_rate_and_keeps_its_threshold(nb):
+    """Correction de l'échec réel sur T4 : même seuil (0,3), même nombre de pas, taux constant après la montée."""
+    ns = nb.run(stop=4)
+    assert ns["m0_cfg"].schedule == "constant" and ns["m0_cfg"].max_epochs == 2              # 300 dans le notebook
+    src = json.loads((ROOT / "notebooks" / "04_stt_scratch_train.ipynb").read_text(encoding="utf-8"))
+    code = "".join("".join(c["source"]) for c in src["cells"])
+    assert "M0_MAX_WER = 0.3" in code and "max_epochs=300" in code and 'schedule="constant"' in code

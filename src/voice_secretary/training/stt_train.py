@@ -26,7 +26,7 @@ import numpy as np
 import torch
 from torch import nn
 
-from voice_secretary.evaluation.stt_metrics import score
+from voice_secretary.evaluation.stt_metrics import normalize_for_wer, score
 from voice_secretary.stt.scratch_model import ALPHABET, CTCModel, STTConfig, greedy_decode, text_to_targets
 
 Example = tuple[np.ndarray, str]            # (audio 16 kHz float32, transcription)
@@ -50,6 +50,7 @@ class TrainConfig:
     seed: int = 42
     grad_clip: float = 5.0
     augment: bool = True                    # SpecAugment (désactivé seulement pour M0 et les tests synthétiques)
+    schedule: str = "cosinus"               # "constant" pour M0 : on teste la capacité à apprendre, pas la décroissance
 
 
 # ------------------------------------------------------------------ écritures atomiques
@@ -163,11 +164,15 @@ def epoch_batches(durations: Sequence[float], cfg: TrainConfig, epoch: int) -> l
     return length_batches(durations, cfg.batch_seconds, random.Random(f"{cfg.seed}-{epoch}"))
 
 
-def learning_rate(step: int, total: int, peak: float, warmup: float = 0.08) -> float:
-    """Montée linéaire puis cosinus jusqu'à presque 0. Fonction pure du pas : rien à restaurer à la reprise."""
+def learning_rate(step: int, total: int, peak: float, warmup: float = 0.08, schedule: str = "cosinus") -> float:
+    """Montée linéaire puis cosinus jusqu'à presque 0 (ou palier constant). Fonction pure du pas."""
+    if schedule not in ("cosinus", "constant"):
+        raise ValueError(f"calendrier inconnu : {schedule}")
     up = max(1, int(total * warmup))
     if step < up:
         return peak * (step + 1) / up
+    if schedule == "constant":
+        return peak
     return peak * max(1e-4, 0.5 * (1 + math.cos(math.pi * (step - up + 1) / max(1, total - up))))
 
 
@@ -285,6 +290,33 @@ class Trainer:
         return {"wer": sum(p["wer"] for p in per.values()) / len(per),
                 "cer": sum(p["cer"] for p in per.values()) / len(per), "jeux": per}
 
+    def diagnose(self, examples: list[Example]) -> dict:
+        """Par phrase : référence, prédiction, erreurs, part de blancs, longueurs CTC et perte (mode évaluation)."""
+        self.model.eval()
+        rows = []
+        try:
+            with torch.inference_mode():
+                for i in range(0, len(examples), 8):
+                    chunk = examples[i:i + 8]
+                    wav, lengths, targets, target_lengths = collate_audio(chunk, self.device)
+                    lp, out_len = self.model(wav, lengths)
+                    losses = nn.functional.ctc_loss(lp, targets, out_len, target_lengths, reduction="none",
+                                                    zero_infinity=True)
+                    hyps = greedy_decode(lp.cpu(), out_len.cpu())
+                    best = lp.argmax(-1).cpu()
+                    for k, (_, ref) in enumerate(chunk):
+                        n, t = int(out_len[k]), int(target_lengths[k])
+                        s = score([ref], [hyps[k]])
+                        rows.append({"reference": normalize_for_wer(ref), "prediction": hyps[k], "wer": s.wer,
+                                     "cer": s.cer, "blancs": float((best[:n, k] == 0).float().mean()),
+                                     "trames": n, "caracteres": t, "trames_par_caractere": n / max(t, 1),
+                                     "perte_par_caractere": float(losses[k]) / max(t, 1)})
+        finally:
+            self.model.train()
+        s = score([r["reference"] for r in rows], [r["prediction"] for r in rows])
+        return {"wer": s.wer, "cer": s.cer, "blancs": sum(r["blancs"] for r in rows) / len(rows),
+                "sorties_vides": sum(not r["prediction"] for r in rows), "phrases": rows}
+
     # -------------------------------------------------------------- boucle
     def train_step(self, examples: list[Example], lr: float) -> float:
         wav, lengths, targets, target_lengths = collate_audio(examples, self.device)
@@ -344,13 +376,15 @@ class Trainer:
             if self.pos >= len(batches):
                 self.epoch, self.pos = self.epoch + 1, 0
                 batches = epoch_batches(durations, self.cfg, self.epoch)
-            loss = self.train_step([train[i] for i in batches[self.pos]], learning_rate(self.step, total, self.cfg.lr))
+            loss = self.train_step([train[i] for i in batches[self.pos]], learning_rate(self.step, total, self.cfg.lr,
+                                                                                    schedule=self.cfg.schedule))
             self.step, self.pos = self.step + 1, self.pos + 1
             if clock:
                 clock.tick()
                 self.recorded_hours = clock.hours
             if self.step % 50 == 0:
-                self.log(f"pas {self.step}/{total} perte {loss:.3f}")
+                self.log(f"pas {self.step}/{total} perte {loss:.3f} lr "
+                         f"{learning_rate(self.step - 1, total, self.cfg.lr, schedule=self.cfg.schedule):.2e}")
             if self.step == total:
                 break
             if self.step % self.cfg.eval_every_steps == 0 and val:

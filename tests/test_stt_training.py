@@ -68,7 +68,7 @@ def test_learning_rate_shape():
 def test_training_learns_and_keeps_checkpoints(tmp_path):
     cfg = TrainConfig(lr=5e-3, batch_seconds=4.0, max_epochs=200, save_every_steps=50, eval_every_steps=100, augment=False)
     losses = []
-    tr = Trainer(tmp_path, TINY, cfg, log=lambda m: losses.append(float(m.split()[-1])) if "perte" in m else None)
+    tr = Trainer(tmp_path, TINY, cfg, log=lambda m: losses.append(float(m.split()[3])) if " perte " in m else None)
     result = tr.fit(DATA, DATA[:2])
     assert losses[-1] < losses[0] * 0.5 and result["best_wer"] <= 0.5 and result["raison"] == "termine"
     assert len(list(tmp_path.glob("ckpt_*.pt"))) == len(list(tmp_path.glob("ckpt_*.pt.json"))) == 2
@@ -591,3 +591,73 @@ def test_lazy_dataset_decodes_on_access(tmp_path):
 def test_saved_model_loads_for_the_application(tmp_path):
     save_checkpoint(tmp_path, CTCModel(DROP), {})
     assert load_checkpoint(tmp_path)[1]["config"]["hidden"] == 16
+
+
+# ------------------------------------------------------------------ M0 : régression du 01/12/2026 (échec réel sur T4)
+FREQ = {c: 250 + 90 * i for i, c in enumerate("abdeilmnorstu")}
+
+
+def say(text, rng):
+    """Phrase « parlée » contrôlée : une tonalité par lettre, durées variables, léger bruit."""
+    out = []
+    for c in text:
+        n = int(16000 * rng.uniform(0.06, 0.09))
+        out += [np.zeros(480) if c == " " else 0.3 * np.sin(2 * np.pi * FREQ[c] * np.arange(n) / 16000), np.zeros(320)]
+    return (np.concatenate(out) + rng.normal(0, .003, sum(map(len, out)))).astype("float32")
+
+
+def phrases():
+    rng = np.random.default_rng(0)
+    words = ["le", "un", "rue", "lit", "sol", "ami", "nid", "or", "bas", "mur"]
+    return [(say(t, rng), t) for t in (" ".join(rng.choice(words, 4)) for _ in range(10))]
+
+
+def m0_run(tmp_path, schedule):
+    cfg = TrainConfig(lr=3e-3, batch_seconds=6, max_epochs=90, eval_every_steps=40, save_every_steps=10**9,
+                      save_every_minutes=1e9, augment=False, schedule=schedule)
+    t = Trainer(tmp_path / schedule, STTConfig(conv_channels=8, hidden=48, layers=2, dropout=0.1), cfg, **QUIET)
+    data = phrases()
+    return t.fit(data, data), t, data
+
+
+def test_m0_failure_reproduced_then_fixed(tmp_path):
+    """Même nombre de pas (270), même seuil : le cosinus éteint le taux pendant la sortie du plateau « tout blanc »
+    (échec réel sur T4) ; à taux constant après la montée, M0 réussit."""
+    ko, t_ko, data = m0_run(tmp_path, "cosinus")
+    ok, t_ok, _ = m0_run(tmp_path, "constant")
+    assert ko["step"] == ok["step"] == 270
+    assert ok["best_wer"] < 0.3 <= ko["best_wer"]
+    d_ko, d_ok = t_ko.diagnose(data), t_ok.diagnose(data)
+    assert d_ko["blancs"] > 0.9 and d_ko["wer"] >= 0.9                        # le diagnostic montre le plateau
+    assert d_ok["wer"] < 0.3 and d_ok["sorties_vides"] == 0
+
+
+def test_log_shows_loss_and_rate(tmp_path):
+    logs = []
+    Trainer(tmp_path, TINY, replace(CFG, max_epochs=25), log=logs.append).fit(MIX, [])
+    line = next(m for m in logs if " perte " in m).split()
+    assert line[0] == "pas" and float(line[3]) > 0 and line[4] == "lr" and 0 < float(line[5]) <= CFG.lr
+
+
+def test_constant_schedule():
+    assert [learning_rate(s, 100, 1e-3, schedule="constant") for s in (0, 7, 8, 50, 99)] == [1.25e-4, 1e-3, 1e-3, 1e-3, 1e-3]
+    assert learning_rate(99, 100, 1e-3) < 1e-5
+    with pytest.raises(ValueError, match="inconnu"):
+        learning_rate(0, 10, 1e-3, schedule="lineaire")
+
+
+def test_schedule_is_part_of_the_fingerprint(tmp_path):
+    assert Trainer(tmp_path / "a", DROP, CFG, **QUIET).fingerprint != \
+        Trainer(tmp_path / "b", DROP, replace(CFG, schedule="constant"), **QUIET).fingerprint
+
+
+def test_diagnose_reports_each_phrase(tmp_path, monkeypatch):
+    t = Trainer(tmp_path, DROP, CFG, **QUIET)
+    data = [(tone(300, 1.0), "Oui !"), (tone(500, 0.6), "non merci")]
+    monkeypatch.setattr(T, "greedy_decode", lambda lp, n: ["oui", ""][: len(n)])
+    d = t.diagnose(data)
+    a, b = d["phrases"]
+    assert (a["reference"], a["prediction"], a["wer"], b["prediction"], b["wer"]) == ("oui", "oui", 0, "", 1)
+    assert a["trames"] == 26 and a["caracteres"] == 3 and a["trames_par_caractere"] == pytest.approx(26 / 3)
+    assert 0 <= a["blancs"] <= 1 and a["perte_par_caractere"] > 0 and d["sorties_vides"] == 1
+    assert d["wer"] == pytest.approx(2 / 3) and t.model.training

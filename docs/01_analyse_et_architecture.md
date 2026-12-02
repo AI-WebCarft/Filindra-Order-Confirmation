@@ -4,6 +4,16 @@
 
 ## Journal des modifications
 
+### Échec de M0 sur T4 et correction (01/12/2026)
+- **Constat** (essai réel, T4) : 600 pas, perte 3,15 → 1,40, WER 0,976 (seuil 0,30). 0,024 h consommées, conservées dans le compteur.
+- **Cause, établie par reproduction sur CPU** (mêmes 20 phrases en parole synthétique, puis jeu contrôlé) : le modèle reste d'abord sur le plateau CTC « tout blanc » (environ 250 pas), et le calendrier cosinus a déjà réduit fortement le taux d'apprentissage quand il en sort. Décodage, longueurs CTC, normalisation du texte et WER vérifiés séparément : corrects.
+- **Écartées par l'expérience** : la phrase MLS mal transcrite du tirage, la réduction de la perte, le dropout, la normalisation par bande du log-Mel, un taux plus faible.
+- **Correction de la cause** : M0 à taux constant après la montée (même nombre de pas, même seuil). Modèle complet, mêmes 20 phrases, CPU : WER 0,062 au pas 500, **0,007 au pas 600**.
+- **Essayée puis non retenue** : normalisation (LayerNorm) avant le BiLSTM. Sur la parole synthétique, elle fait sortir du plateau environ 100 pas plus tôt (WER 0,15 au lieu de 0,60 au pas 400). Mais elle ralentit l'apprentissage sur les jeux contrôlés des tests. Preuves mitigées, cause déjà corrigée : architecture inchangée. L'entraînement complet garde le calendrier cosinus.
+- **Limite** : parole synthétique (une seule voix modifiée), pas l'audio MLS/FLEURS réel. Seul un nouvel essai sur GPU le confirmera.
+- **Diagnostic ajouté** : référence, prédiction, part de blancs et longueurs CTC par phrase, écrits sur Drive (`m0_diagnostic.json`) avant le verdict.
+- **Donnée à signaler** (non corrigée, à décider) : 104 segments MLS de train (0,41 h) ont moins de 4 caractères/s, signe de transcriptions tronquées.
+
 ### Correction du 01/12/2026 – STT scratch (notebook 04, remplace les mentions antérieures)
 - **Fuite dev/train** : **8** segments du locuteur 6318 (2 textes identiques, 6 dont au moins la moitié des suites de 8 mots figurent dans train), et non 2. L'un d'eux était dans l'ancien tirage de validation. Tous sont exclus par liste explicite, recalculée en test.
 - **Validation figée** (`data_prep/stt_validation.json`) : 300 segments MLS dev, répartis également entre les 18 locuteurs, et les 289 exemples FLEURS validation. Le meilleur modèle est choisi sur la **moyenne des deux WER**.

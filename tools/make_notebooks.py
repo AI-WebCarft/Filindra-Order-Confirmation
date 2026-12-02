@@ -388,11 +388,19 @@ m0_file = CKPT / "m0.json"
 if not (m0_file.exists() and json.loads(m0_file.read_text())["data_id"] == DATA_ID):
     m0 = [train[i] for i in random.Random(42).sample(range(len(train)), 20)]
     m0_cfg = TrainConfig(lr=1e-3, batch_seconds=200, max_epochs=300, eval_every_steps=100, save_every_steps=10**9,
-                         save_every_minutes=10**6, augment=False)
+                         save_every_minutes=10**6, augment=False, schedule="constant")
     shutil.rmtree(LOCAL / "m0", ignore_errors=True)
     with clock:
-        r = Trainer(LOCAL / "m0", STTConfig(), m0_cfg, device=DEVICE).fit(m0, m0, clock=clock)
+        m0_trainer = Trainer(LOCAL / "m0", STTConfig(), m0_cfg, device=DEVICE)
+        r = m0_trainer.fit(m0, m0, clock=clock)
+        diag = m0_trainer.diagnose(m0)
     print("M0 :", r)
+    print(f"Diagnostic (poids finaux) : WER {diag['wer']:.3f}, CER {diag['cer']:.3f}, blancs {diag['blancs']:.2f}, "
+          f"sorties vides {diag['sorties_vides']}/20")
+    for k, p in enumerate(diag["phrases"]):
+        print(f"[{k:2d}] CER {p['cer']:.2f} blancs {p['blancs']:.2f} trames/car. {p['trames_par_caractere']:.2f}\n"
+              f"     réf. : {p['reference'][:110]}\n     préd.: {p['prediction'][:110]}")
+    write_json(CKPT / "m0_diagnostic.json", {"data_id": DATA_ID, "resultat": r, **diag})     # avant l'assertion
     assert r["best_wer"] < M0_MAX_WER, "M0 NON ATTEINT : s'arrêter et envoyer l'affichage"
     write_json(m0_file, {"data_id": DATA_ID, "wer": r["best_wer"]})
 print("M0 atteint :", json.loads(m0_file.read_text()))

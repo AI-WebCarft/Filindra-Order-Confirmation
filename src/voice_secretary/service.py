@@ -2,7 +2,10 @@
 
 - Une session = un état de dialogue + une base de commandes EN MÉMOIRE (copie du fichier de
   démonstration) + un journal JSONL. Rien n'est partagé entre deux conversations.
-- Les modèles sont chargés une seule fois puis gardés en cache.
+- Modèles chargés à la demande, au moment où l'étape en a besoin (STT, puis compréhension, puis TTS).
+  Un modèle « lourd » chasse les autres modèles lourds (`max_heavy_models`, 1 par défaut) ; les modèles
+  légers (NLU scratch) restent chargés. Avant chaque chargement, la RAM libre est contrôlée : refus propre
+  plutôt que saturation (8 Go de RAM sur le PC de démonstration, docs/RAPPORT_PC.md).
 - Si un modèle choisi n'est pas disponible (ex. modèle scratch pas encore entraîné), le modèle
   pré-entraîné par défaut est utilisé et un avertissement est renvoyé : la démo reste fonctionnelle.
 """
@@ -15,7 +18,7 @@ from typing import Any, Callable
 
 import numpy as np
 
-from voice_secretary import registry
+from voice_secretary import registry, resources
 from voice_secretary.config import Config, load_config
 from voice_secretary.dialogue.manager import DialogueManager
 from voice_secretary.dialogue.policy import DecisionKind, SecurityPolicy
@@ -28,6 +31,21 @@ from voice_secretary.pipeline import PipelineResult, VoicePipeline
 ModelFactory = Callable[[str, str], Any]
 
 FALLBACKS = {"stt": "whisper-base", "nlu": "qwen2.5-0.5b", "tts": "mms-tts-fra"}
+
+
+class LazyModel:
+    """Remplace un modèle dans le pipeline : il n'est chargé (ou rechargé) qu'à l'appel d'une méthode."""
+
+    def __init__(self, service: "VoiceSecretaryService", kind: str, name: str, warnings: list[str]) -> None:
+        self._service, self._kind, self._warnings = service, kind, warnings
+        self.name = name
+
+    def __getattr__(self, attr: str):
+        model, warning = self._service.get_model(self._kind, self.name)
+        if warning and warning not in self._warnings:
+            self._warnings.append(warning)
+        self.name = model.name
+        return getattr(model, attr)
 
 
 @dataclass
@@ -48,11 +66,17 @@ class Selection:
 
 
 class VoiceSecretaryService:
-    def __init__(self, config: Config | None = None, model_factory: ModelFactory | None = None) -> None:
+    def __init__(self, config: Config | None = None, model_factory: ModelFactory | None = None,
+                 available_gb: Callable[[], float] = resources.available_gb) -> None:
         self.config = config or load_config()
         self._factory = model_factory or (lambda kind, name: registry.create(kind, name))
         self._models: dict[tuple[str, str], Any] = {}
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
+        self.settings = resources.Settings.from_config(self.config)
+        self._available = available_gb
+        self._threads_set = False
+        self.audio_limits = resources.AudioLimits(max_seconds=self.config.max_input_seconds,
+                                                  max_bytes=int(self.settings.max_upload_mb * 1024 * 1024))
         self.faq = FAQ.from_json(self.config.data_dir / "faq" / "faq_fr.json")
         self.seed_path = self.config.data_dir / "orders" / "orders_seed.json"
 
@@ -67,23 +91,64 @@ class VoiceSecretaryService:
             out.append((label, spec.name))
         return out
 
-    def get_model(self, kind: str, name: str) -> tuple[Any, str | None]:
-        """Renvoie (modèle, avertissement). Repli sur le modèle pré-entraîné si besoin."""
-        warning = None
+    def ram_gb(self, kind: str, name: str) -> float:
+        try:
+            return registry.get_spec(kind, name).ram_gb
+        except registry.ModelNotAvailableError:
+            return 0.5
+
+    def _is_heavy(self, key: tuple[str, str]) -> bool:
+        return self.ram_gb(*key) > self.settings.light_model_gb
+
+    def loaded(self) -> list[tuple[str, str]]:
+        return list(self._models)
+
+    def _unload(self, key: tuple[str, str]) -> None:
+        model = self._models.pop(key)
+        close = getattr(model, "close", None)
+        if callable(close):
+            close()
+        model.__dict__.clear()          # coupe aussi les références internes (poids, caches)
+        del model
+        resources.release()
+
+    def release_heavy(self) -> None:
+        """Décharge tous les modèles lourds (les légers restent)."""
         with self._lock:
-            key = (kind, name)
-            if key not in self._models:
-                try:
-                    self._models[key] = self._factory(kind, name)
-                except registry.ModelNotAvailableError as exc:
-                    fallback = FALLBACKS[kind]
-                    if name == fallback:
-                        raise
-                    warning = f"{exc} Repli sur {fallback}."
-                    key = (kind, fallback)
-                    if key not in self._models:
-                        self._models[key] = self._factory(kind, fallback)
-            return self._models[key], warning
+            for key in [k for k in self._models if self._is_heavy(k)]:
+                self._unload(key)
+
+    def release_all(self) -> None:
+        with self._lock:
+            for key in list(self._models):
+                self._unload(key)
+
+    def _load(self, kind: str, name: str) -> Any:
+        key = (kind, name)
+        if key in self._models:
+            return self._models[key]
+        if self._is_heavy(key):
+            heavy = [k for k in self._models if self._is_heavy(k)]
+            for old in heavy[: max(0, len(heavy) - self.settings.max_heavy_models + 1)]:
+                self._unload(old)
+        resources.require_memory(self.ram_gb(kind, name), self.settings.ram_margin_gb, self._available)
+        if not self._threads_set:
+            resources.limit_threads(self.settings.torch_threads)
+            self._threads_set = True
+        self._models[key] = self._factory(kind, name)
+        return self._models[key]
+
+    def get_model(self, kind: str, name: str) -> tuple[Any, str | None]:
+        """Renvoie (modèle, avertissement). Repli sur le modèle pré-entraîné si besoin.
+        Lève resources.InsufficientMemory si la RAM libre ne suffit pas."""
+        with self._lock:
+            try:
+                return self._load(kind, name), None
+            except registry.ModelNotAvailableError as exc:
+                fallback = FALLBACKS[kind]
+                if name == fallback:
+                    raise
+                return self._load(kind, fallback), f"{exc} Repli sur {fallback}."
 
     # ------------------------------------------------------------------ sessions
     def new_session(self) -> Session:
@@ -97,15 +162,15 @@ class VoiceSecretaryService:
 
     def _pipeline(self, session: Session, sel: Selection, need_stt: bool) -> tuple[VoicePipeline, list[str]]:
         warnings: list[str] = []
-        nlu, w = self.get_model("nlu", sel.nlu)
-        warnings += [w] if w else []
-        stt = None
-        if need_stt:
-            stt, w = self.get_model("stt", sel.stt)
+        nlu = LazyModel(self, "nlu", sel.nlu, warnings)
+        stt = LazyModel(self, "stt", sel.stt, warnings) if need_stt else None
+        tts = LazyModel(self, "tts", sel.tts, warnings)
+        generator = None
+        if sel.reply_mode == "generative":
+            real, w = self.get_model("nlu", sel.nlu)
             warnings += [w] if w else []
-        tts, w = self.get_model("tts", sel.tts)
-        warnings += [w] if w else []
-        generator = nlu if sel.reply_mode == "generative" and hasattr(nlu, "generate_reply") else None
+            generator = nlu if hasattr(real, "generate_reply") else None
+            nlu.name = real.name
         mode = "generative" if generator is not None else "templates"
         if sel.reply_mode == "generative" and generator is None:
             warnings.append(f"Le modèle {nlu.name} ne génère pas de texte : réponses par gabarits.")
@@ -118,6 +183,11 @@ class VoiceSecretaryService:
         audio, sr, err = pipe.speak(welcome, session.state)
         session.history.append({"role": "assistant", "content": welcome})
         return self._view(session, None, audio, sr, warnings + ([f"TTS : {err}"] if err else []), welcome)
+
+    def handle_audio_file(self, session: Session, path, sel: Selection) -> dict:
+        """Fichier reçu de Gradio : taille et en-tête vérifiés AVANT décodage (resources.read_audio_file)."""
+        audio, sr = resources.read_audio_file(path, self.audio_limits)
+        return self.handle_audio(session, audio, sr, sel)
 
     def handle_audio(self, session: Session, audio: np.ndarray, sr: int, sel: Selection) -> dict:
         pipe, warnings = self._pipeline(session, sel, need_stt=True)
@@ -149,7 +219,7 @@ class VoiceSecretaryService:
         for name in model_names:
             try:
                 model, warning = self.get_model("nlu", name)
-            except registry.ModelNotAvailableError as exc:
+            except (registry.ModelNotAvailableError, resources.InsufficientMemory) as exc:
                 rows.append({"modele": name, "erreur": str(exc)})
                 continue
             session = self.new_session()
@@ -173,6 +243,8 @@ class VoiceSecretaryService:
                 "latence_s": round(latency, 3),
             })
             session.store.close()
+            del model
+            self.release_heavy()        # Qwen n'est jamais gardé après une comparaison
         return rows
 
     # ------------------------------------------------------------------ affichage

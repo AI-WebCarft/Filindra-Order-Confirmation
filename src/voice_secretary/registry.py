@@ -30,6 +30,7 @@ class ModelSpec:
     family: Literal["pretrained", "scratch"]
     step: int              # étape du plan où l'implémentation est prévue
     description: str
+    ram_gb: float = 0.5    # RAM réservée avant chargement (mesurée ou estimée, voir docs/RAPPORT_PC.md)
 
 
 class ModelNotAvailableError(LookupError):
@@ -46,19 +47,19 @@ def _declare(spec: ModelSpec) -> None:
 
 for _spec in (
     ModelSpec("whisper-base", "stt", "voice_secretary.stt.whisper_stt:WhisperSTT", "pretrained", 3,
-              "openai/whisper-base – référence STT"),
+              "openai/whisper-base – référence STT", 0.7),
     ModelSpec("whisper-small", "stt", "voice_secretary.stt.whisper_stt:WhisperSTT", "pretrained", 3,
-              "openai/whisper-small – option si le GPU le permet"),
+              "openai/whisper-small – option si le GPU le permet", 1.5),
     ModelSpec("stt-scratch", "stt", "voice_secretary.stt.scratch_stt:ScratchSTT", "scratch", 7,
-              "CNN + BiLSTM + CTC entraîné de zéro"),
+              "CNN + BiLSTM + CTC entraîné de zéro", 0.25),
     ModelSpec("qwen2.5-0.5b", "nlu", "voice_secretary.nlu.qwen_nlu:QwenNLU", "pretrained", 2,
-              "Qwen/Qwen2.5-0.5B-Instruct – LLM génératif (sortie JSON)"),
+              "Qwen/Qwen2.5-0.5B-Instruct – LLM génératif (sortie JSON)", 2.6),
     ModelSpec("nlu-scratch", "nlu", "voice_secretary.nlu.scratch_nlu:ScratchNLU", "scratch", 6,
-              "Transformer encodeur : intention + slots (non génératif)"),
+              "Transformer encodeur : intention + slots (non génératif)", 0.15),
     ModelSpec("mms-tts-fra", "tts", "voice_secretary.tts.mms_tts:MMSTTS", "pretrained", 3,
-              "facebook/mms-tts-fra (VITS, CC-BY-NC 4.0)"),
+              "facebook/mms-tts-fra (VITS, CC-BY-NC 4.0)", 0.5),
     ModelSpec("tts-scratch", "tts", "voice_secretary.tts.scratch_tts:ScratchTTS", "scratch", 8,
-              "VITS réduit entraîné de zéro sur SIWIS (ou repli, §2.8)"),
+              "VITS réduit entraîné de zéro sur SIWIS (ou repli, §2.8)", 0.5),
 ):
     _declare(_spec)
 

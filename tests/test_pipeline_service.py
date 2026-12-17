@@ -21,7 +21,7 @@ class FakeSTT(STTModel):
 
     def __init__(self, texts):
         super().__init__()
-        self.texts = list(texts)
+        self.texts = texts if isinstance(texts, list) else list(texts)   # liste partagée possible
 
     def transcribe(self, audio, sr):
         self.validate_audio(audio, sr)
@@ -62,15 +62,16 @@ def make_service(tmp_path, stt_texts=(), tts_fail=False, unavailable=()):
 
     cfg = dataclasses.replace(load_config(), logs_dir=tmp_path)
     loaded = []
+    texts = list(stt_texts)          # partagé : le STT peut être déchargé puis rechargé entre deux tours
 
     def factory(kind, name):
         loaded.append((kind, name))
         if name in unavailable:
             raise ModelNotAvailableError(f"{name} pas encore implémenté.")
-        return {"stt": lambda: FakeSTT(stt_texts), "nlu": KeywordNLU,
+        return {"stt": lambda: FakeSTT(texts), "nlu": KeywordNLU,
                 "tts": lambda: FakeTTS(tts_fail)}[kind]()
 
-    svc = VoiceSecretaryService(cfg, factory)
+    svc = VoiceSecretaryService(cfg, factory, available_gb=lambda: 100.0)
     return svc, loaded
 
 
@@ -95,8 +96,9 @@ def test_voice_scenario_end_to_end(tmp_path):
     assert len(v3["audit"]) == 1
     assert {"stt_s", "nlu_s", "tts_s"} <= set(v3["timings"])
     assert len(v3["history"]) == 7
-    # chaque modèle n'est chargé qu'une fois
-    assert sorted(loaded) == [("nlu", "qwen2.5-0.5b"), ("stt", "whisper-base"), ("tts", "mms-tts-fra")]
+    # un seul modèle lourd à la fois : les modèles sont rechargés à la demande au lieu d'être tous gardés
+    assert set(loaded) == {("nlu", "qwen2.5-0.5b"), ("stt", "whisper-base"), ("tts", "mms-tts-fra")}
+    assert len(svc.loaded()) == 1
 
 
 def test_sessions_are_isolated(tmp_path):

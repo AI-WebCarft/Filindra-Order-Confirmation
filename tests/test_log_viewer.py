@@ -27,7 +27,7 @@ def test_reference_session_is_reconstructed(tmp_path):
     s = _run_reference(tmp_path)
     [path] = list_sessions(tmp_path)
     view = load_session(path)
-    assert view.session_id == s.state.session_id and view.nlu_model == "fake-nlu"
+    assert view.session_id == s.state.session_id and view.nlu_model == "qwen2.5-0.5b"   # nom du registre (chargement différé)
     client = [t for t in view.turns if t.client_text]
     assert [t.decision["type"] for t in client] == ["demander_identite", "confirmation_demandee", "action_executee"]
     # le texte normalisé est celui passé au modèle ; le texte brut du STT est conservé

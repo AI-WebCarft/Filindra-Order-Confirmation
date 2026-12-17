@@ -7,7 +7,7 @@ project:
 
 models:
   stt: whisper-base     # options : whisper-base, whisper-small, stt-scratch
-  nlu: qwen2.5-0.5b     # options : qwen2.5-0.5b, nlu-scratch
+  nlu: nlu-scratch      # options : nlu-scratch (léger, défaut), qwen2.5-0.5b (lourd : à la demande)
   tts: mms-tts-fra      # options : mms-tts-fra, tts-scratch
 
 audio:
@@ -19,6 +19,14 @@ paths:
   models_dir: models
   logs_dir: logs
   orders_db: data/orders/orders.sqlite   # générée à l'étape 1 (non versionnée)
+
+# Adaptation au PC de démonstration (8 Go de RAM, 2 cœurs) – voir docs/RAPPORT_PC.md
+resources:
+  torch_threads: 2        # laisse des cœurs libres pour Windows et le navigateur
+  ram_margin_gb: 0.8      # RAM qui doit rester libre APRÈS un chargement, sinon refus
+  max_heavy_models: 1     # modèles lourds gardés en mémoire en même temps
+  light_model_gb: 0.3     # en dessous, le modèle reste chargé (ex. NLU scratch)
+  max_upload_mb: 15       # taille maximale d'un fichier audio reçu
 
 logging:
   session_log_name: "session_{session_id}.jsonl"

@@ -16,3 +16,4 @@ where = ["src"]
 pythonpath = ["src"]
 testpaths = ["tests"]
 markers = ["slow: tests avec de vrais modèles (RUN_SLOW=1)"]
+addopts = "-p no:cacheprovider"

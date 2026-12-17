@@ -59,3 +59,20 @@ def conv(policy, state):
 
 
 SARA = {"numero_commande": "1042", "nom": "Sara Benali", "code_postal": "20250"}
+
+
+# Tests qui entraînent de petits modèles sur CPU (plusieurs minutes à 100 % du processeur) : sur demande
+# seulement (RUN_CPU_TRAIN=1), pour ne pas bloquer le PC de démonstration (docs/RAPPORT_PC.md).
+_CPU_TRAIN = {"test_stt_training.py", "test_stt_data.py", "test_siwis.py", "test_notebook03_execution.py"}
+_CPU_TRAIN_TESTS = {"test_overfit_tiny_batch"}
+
+
+def pytest_collection_modifyitems(config, items):
+    import os
+
+    if os.environ.get("RUN_CPU_TRAIN") == "1":
+        return
+    skip = pytest.mark.skip(reason="entraînement CPU : RUN_CPU_TRAIN=1 pour le lancer")
+    for item in items:
+        if item.path.name in _CPU_TRAIN or item.name in _CPU_TRAIN_TESTS:
+            item.add_marker(skip)

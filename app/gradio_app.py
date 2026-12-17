@@ -11,6 +11,10 @@ import sys
 from pathlib import Path
 
 os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
+for _var in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS"):   # avant tout import de torch
+    os.environ.setdefault(_var, "2")
+os.environ.setdefault("HF_HUB_OFFLINE", "1")          # modèles déjà en cache : aucune requête réseau en démo
+os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 import gradio as gr  # noqa: E402
@@ -35,6 +39,7 @@ from voice_secretary.log_viewer import (  # noqa: E402
     summarize,
     turns_table,
 )
+from voice_secretary.resources import AudioRejected, InsufficientMemory, available_gb, process_rss_gb  # noqa: E402
 from voice_secretary.service import Selection, VoiceSecretaryService  # noqa: E402
 
 service = VoiceSecretaryService()
@@ -74,10 +79,29 @@ def _selection(stt, nlu, tts, mode):
     return Selection(stt=stt, nlu=nlu, tts=tts, reply_mode=mode)
 
 
+def ram_status() -> str:
+    loaded = ", ".join(n for _, n in service.loaded()) or "aucun"
+    return (f"RAM libre : **{available_gb():.1f} Go** · application : {process_rss_gb():.1f} Go · "
+            f"modèles chargés : {loaded}")
+
+
+def _guard(fn, *args):
+    """Refus propre : un manque de RAM ou un audio refusé devient un message, jamais un blocage."""
+    try:
+        return fn(*args)
+    except (InsufficientMemory, AudioRejected) as exc:
+        raise gr.Error(str(exc)) from exc
+
+
+def free_models():
+    service.release_all()
+    return ram_status()
+
+
 def new_conversation(stt, nlu, tts, mode):
     session = service.new_session()
-    view = service.start(session, _selection(stt, nlu, tts, mode))
-    return (session, *_outputs(view))
+    view = _guard(service.start, session, _selection(stt, nlu, tts, mode))
+    return (session, *_outputs(view), ram_status())
 
 
 def on_audio(session, audio, stt, nlu, tts, mode):
@@ -85,12 +109,11 @@ def on_audio(session, audio, stt, nlu, tts, mode):
         raise gr.Error("Cliquez d'abord sur « Nouvelle conversation ».")
     if audio is None:
         raise gr.Error("Enregistrez ou chargez un message vocal.")
-    sr, data = audio
     try:
-        view = service.handle_audio(session, data, sr, _selection(stt, nlu, tts, mode))
-    except ValueError as exc:
+        view = service.handle_audio_file(session, audio, _selection(stt, nlu, tts, mode))
+    except (ValueError, InsufficientMemory) as exc:
         raise gr.Error(str(exc)) from exc
-    return (session, *_outputs(view), None)
+    return (session, *_outputs(view), None, ram_status())
 
 
 def on_text(session, text, stt, nlu, tts, mode):
@@ -98,8 +121,8 @@ def on_text(session, text, stt, nlu, tts, mode):
         raise gr.Error("Cliquez d'abord sur « Nouvelle conversation ».")
     if not (text or "").strip():
         raise gr.Error("Écrivez un message.")
-    view = service.handle_text(session, text.strip(), _selection(stt, nlu, tts, mode))
-    return (session, *_outputs(view), "")
+    view = _guard(service.handle_text, session, text.strip(), _selection(stt, nlu, tts, mode))
+    return (session, *_outputs(view), "", ram_status())
 
 
 def _session_choices() -> list[tuple[str, str]]:
@@ -125,12 +148,12 @@ def compare(text, models):
     if not (text or "").strip() or not models:
         raise gr.Error("Saisissez une phrase et choisissez au moins un modèle.")
     rows = []
-    for r in service.compare_nlu(text.strip(), models):
+    for r in _guard(service.compare_nlu, text.strip(), models):
         remark = r.get("erreur") or r.get("avertissement") or ""
         rows.append([r.get("modele"), r.get("intention"), json.dumps(r.get("slots", {}), ensure_ascii=False),
                      None if r.get("confiance") is None else round(r["confiance"], 3), r.get("decision_python"),
                      r.get("latence_s"), remark])
-    return rows
+    return rows, ram_status()
 
 
 def load_results():
@@ -138,7 +161,8 @@ def load_results():
 
 
 def build() -> gr.Blocks:
-    with gr.Blocks(title="AI Voice Secretary") as demo:
+    # Fichiers temporaires de Gradio (audio reçu et produit) supprimés après une heure
+    with gr.Blocks(title="AI Voice Secretary", delete_cache=(1800, 3600)) as demo:
         session = gr.State(None)
         gr.Markdown("# AI Voice Secretary\nAssistante vocale pour vos commandes – démonstration (données fictives)")
 
@@ -149,15 +173,20 @@ def build() -> gr.Blocks:
                 tts = gr.Dropdown(service.model_choices("tts"), value=cfg.tts_model, label="TTS (texte → parole)")
                 mode = gr.Radio([("Gabarits (A1 / B)", "templates"), ("Génératif (A2)", "generative")],
                                 value="templates", label="Formulation des réponses")
-            start_btn = gr.Button("Nouvelle conversation", variant="primary")
+            with gr.Row():
+                start_btn = gr.Button("Nouvelle conversation", variant="primary", scale=3)
+                free_btn = gr.Button("Libérer les modèles", scale=1)
+            status = gr.Markdown(ram_status())
 
             with gr.Row():
                 with gr.Column(scale=3):
                     chat = gr.Chatbot(label="Conversation", height=420)
                     reply_audio = gr.Audio(label="Réponse vocale", autoplay=True, interactive=False)
                     with gr.Row():
-                        mic = gr.Audio(sources=["microphone", "upload"], type="numpy",
-                                       label="Message vocal (30 s max)")
+                        # type="filepath" et format=None : Gradio ne décode rien ; l'en-tête est contrôlé avant
+                        mic = gr.Audio(sources=["microphone", "upload"], type="filepath", format=None,
+                                       label=f"Message vocal ({cfg.max_input_seconds:.0f} s, "
+                                             f"{service.settings.max_upload_mb:.0f} Mo max ; WAV, FLAC, OGG, MP3)")
                     audio_btn = gr.Button("Envoyer le message vocal")
                     with gr.Row():
                         text_in = gr.Textbox(label="… ou écrire", placeholder="Ex. : je voudrais annuler ma commande",
@@ -196,8 +225,11 @@ def build() -> gr.Blocks:
                 cmp_text = gr.Textbox(label="Phrase du client", scale=4,
                                       value="je veux annuler la commande 1042, Sara Benali, code postal 20250")
                 cmp_models = gr.CheckboxGroup([n for _, n in service.model_choices("nlu")],
-                                              value=[n for _, n in service.model_choices("nlu")], label="Modèles")
+                                              value=[cfg.nlu_model], label="Modèles")
+            gr.Markdown("Les modèles sont chargés **l'un après l'autre** ; Qwen (≈ 2,4 Go) est déchargé "
+                        "aussitôt après. Si la RAM libre ne suffit pas, il est refusé proprement.")
             cmp_btn = gr.Button("Comparer", variant="primary")
+            cmp_status = gr.Markdown()
             cmp_out = gr.Dataframe(headers=["modèle", "intention", "slots", "confiance", "décision Python",
                                             "latence (s)", "remarque"], wrap=True)
             gr.Markdown("### Résultats des évaluations (`evaluation/results/`)\n"
@@ -212,7 +244,7 @@ def build() -> gr.Blocks:
         with gr.Tab("À propos"):
             gr.Markdown(ABOUT)
 
-        cmp_btn.click(compare, [cmp_text, cmp_models], cmp_out)
+        cmp_btn.click(compare, [cmp_text, cmp_models], [cmp_out, cmp_status])
         refresh_res.click(load_results, None, [nlu_res, e2e_res, stt_res])
         demo.load(load_results, None, [nlu_res, e2e_res, stt_res])
 
@@ -225,12 +257,15 @@ def build() -> gr.Blocks:
 
         selectors = [stt, nlu, tts, mode]
         outs = [chat, reply_audio, transcript, proposal, decision, security, order, audit, timings]
-        start_btn.click(new_conversation, selectors, [session, *outs])
-        audio_btn.click(on_audio, [session, mic, *selectors], [session, *outs, mic])
-        text_btn.click(on_text, [session, text_in, *selectors], [session, *outs, text_in])
-        text_in.submit(on_text, [session, text_in, *selectors], [session, *outs, text_in])
+        start_btn.click(new_conversation, selectors, [session, *outs, status])
+        audio_btn.click(on_audio, [session, mic, *selectors], [session, *outs, mic, status])
+        text_btn.click(on_text, [session, text_in, *selectors], [session, *outs, text_in, status])
+        text_in.submit(on_text, [session, text_in, *selectors], [session, *outs, text_in, status])
+        free_btn.click(free_models, None, status)
     return demo
 
 
 if __name__ == "__main__":
-    build().queue(default_concurrency_limit=1).launch(server_name="127.0.0.1", share=False)
+    # Une seule requête à la fois ; taille des fichiers reçus limitée par le serveur
+    build().queue(default_concurrency_limit=1, max_size=4).launch(
+        server_name="127.0.0.1", share=False, max_file_size=f"{service.settings.max_upload_mb:.0f}mb")

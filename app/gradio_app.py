@@ -16,6 +16,7 @@ for _var in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS"):   # 
 os.environ.setdefault("HF_HUB_OFFLINE", "1")          # modèles déjà en cache : aucune requête réseau en démo
 os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))   # paquet ui/ (interface seulement)
 
 import gradio as gr  # noqa: E402
 
@@ -41,6 +42,8 @@ from voice_secretary.log_viewer import (  # noqa: E402
 )
 from voice_secretary.resources import AudioRejected, InsufficientMemory, available_gb, process_rss_gb  # noqa: E402
 from voice_secretary.service import Selection, VoiceSecretaryService  # noqa: E402
+from ui import LIVE_HTML, ORB_HTML, read as read_ui  # noqa: E402
+from ui.render import merge_card, render_card, render_transcript  # noqa: E402
 
 service = VoiceSecretaryService()
 cfg = service.config
@@ -63,15 +66,25 @@ Aucun modèle n'a accès à la base de données.
   licence [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 - Modèles : `openai/whisper-base` (Apache-2.0), `Qwen/Qwen2.5-0.5B-Instruct` (Apache-2.0),
   `facebook/mms-tts-fra` (**CC-BY-NC 4.0**, usage non commercial).
+
+### Interface
+Animation de l'orbe recréée en CSS, inspirée de *Ai Agent Animation* de Lalit (Dribbble) ; aucun fichier de
+l'auteur n'est utilisé.
 """
+
+
+CARDS: dict[str, dict] = {}       # mémoire de la carte « Demande en cours », par session (interface seulement)
 
 
 def _outputs(view: dict):
     for w in view["warnings"]:
         gr.Warning(w)
+    sid = view.get("session_id", "")
+    CARDS[sid] = card = merge_card(CARDS.get(sid), view)
     return (
         view["history"], view["audio"], view["transcript"], view["proposal"], view["decision"],
         view["security"], view["order"], view["audit"], view["timings"],
+        render_card(view, card), render_transcript(view["history"]),
     )
 
 
@@ -164,44 +177,51 @@ def build() -> gr.Blocks:
     # Fichiers temporaires de Gradio (audio reçu et produit) supprimés après une heure
     with gr.Blocks(title="AI Voice Secretary", delete_cache=(1800, 3600)) as demo:
         session = gr.State(None)
-        gr.Markdown("# AI Voice Secretary\nAssistante vocale pour vos commandes – démonstration (données fictives)")
+        gr.Markdown("# AI Voice Secretary\nAssistante vocale pour vos commandes – démonstration (données fictives)",
+                    elem_classes="vs-title")
 
         with gr.Tab("Assistante"):
-            with gr.Row():
-                stt = gr.Dropdown(service.model_choices("stt"), value=cfg.stt_model, label="STT (parole → texte)")
-                nlu = gr.Dropdown(service.model_choices("nlu"), value=cfg.nlu_model, label="Compréhension")
-                tts = gr.Dropdown(service.model_choices("tts"), value=cfg.tts_model, label="TTS (texte → parole)")
-                mode = gr.Radio([("Gabarits (A1 / B)", "templates"), ("Génératif (A2)", "generative")],
-                                value="templates", label="Formulation des réponses")
-            with gr.Row():
-                start_btn = gr.Button("Nouvelle conversation", variant="primary", scale=3)
-                free_btn = gr.Button("Libérer les modèles", scale=1)
-            status = gr.Markdown(ram_status())
+            with gr.Row(elem_classes="vs-main", equal_height=False):
+                with gr.Column(scale=1, min_width=290, elem_classes="vs-left"):
+                    card_html = gr.HTML(render_card(None), elem_id="vs-card")
+                    status = gr.Markdown(ram_status(), elem_classes="vs-status")
+                    with gr.Accordion("Réglages", open=False, elem_classes="vs-panel"):
+                        stt = gr.Dropdown(service.model_choices("stt"), value=cfg.stt_model,
+                                          label="STT (parole → texte)")
+                        nlu = gr.Dropdown(service.model_choices("nlu"), value=cfg.nlu_model, label="Compréhension")
+                        tts = gr.Dropdown(service.model_choices("tts"), value=cfg.tts_model,
+                                          label="TTS (texte → parole)")
+                        mode = gr.Radio([("Gabarits (A1 / B)", "templates"), ("Génératif (A2)", "generative")],
+                                        value="templates", label="Formulation des réponses")
+                    with gr.Accordion("Détails techniques", open=False, elem_classes="vs-panel"):
+                        transcript = gr.Textbox(label="1. Transcription (STT)", interactive=False)
+                        proposal = gr.JSON(label="2. Proposition du modèle (intention + slots)")
+                        decision = gr.JSON(label="3. Décision de la politique Python")
+                        security = gr.JSON(label="Sécurité : identité, action en attente")
+                        order = gr.JSON(label="4. Commande en cours (après vérification)")
+                        timings = gr.JSON(label="Temps de calcul (s)")
+                        audit = gr.JSON(label="Journal d'audit des modifications (base de cette conversation)")
+                        chat = gr.Chatbot(label="Conversation complète", height=320)
+                with gr.Column(scale=3, elem_classes="vs-call"):
+                    with gr.Row(elem_classes="vs-call-top"):
+                        start_btn = gr.Button("Nouvel appel", elem_classes="vs-pill", size="sm", scale=0)
+                        free_btn = gr.Button("✕ Terminer l'appel", elem_classes="vs-pill", size="sm", scale=0)
+                        gr.HTML(LIVE_HTML, elem_classes="vs-live-box")
+                    gr.HTML(ORB_HTML, elem_id="vs-orb-box")
+                    transcript_html = gr.HTML(render_transcript([]), elem_id="vs-transcript")
+                    reply_audio = gr.Audio(label="Réponse vocale", autoplay=True, interactive=False,
+                                           elem_id="vs-reply")
+                    # type="filepath" et format=None : Gradio ne décode rien ; l'en-tête est contrôlé avant
+                    mic = gr.Audio(sources=["microphone", "upload"], type="filepath", format=None, elem_id="vs-mic",
+                                   label=f"Message vocal ({cfg.max_input_seconds:.0f} s, "
+                                         f"{service.settings.max_upload_mb:.0f} Mo max ; WAV, FLAC, OGG, MP3)")
+                    audio_btn = gr.Button("Envoyer le message vocal", variant="primary")
+                    with gr.Row(elem_classes="vs-input"):
+                        text_in = gr.Textbox(show_label=False, placeholder="… ou écrire : je voudrais annuler ma commande",
+                                             scale=5, container=False)
+                        text_btn = gr.Button("Envoyer", scale=1, elem_classes="vs-send")
 
-            with gr.Row():
-                with gr.Column(scale=3):
-                    chat = gr.Chatbot(label="Conversation", height=420)
-                    reply_audio = gr.Audio(label="Réponse vocale", autoplay=True, interactive=False)
-                    with gr.Row():
-                        # type="filepath" et format=None : Gradio ne décode rien ; l'en-tête est contrôlé avant
-                        mic = gr.Audio(sources=["microphone", "upload"], type="filepath", format=None,
-                                       label=f"Message vocal ({cfg.max_input_seconds:.0f} s, "
-                                             f"{service.settings.max_upload_mb:.0f} Mo max ; WAV, FLAC, OGG, MP3)")
-                    audio_btn = gr.Button("Envoyer le message vocal")
-                    with gr.Row():
-                        text_in = gr.Textbox(label="… ou écrire", placeholder="Ex. : je voudrais annuler ma commande",
-                                             scale=4)
-                        text_btn = gr.Button("Envoyer", scale=1)
-                with gr.Column(scale=2):
-                    transcript = gr.Textbox(label="1. Transcription (STT)", interactive=False)
-                    proposal = gr.JSON(label="2. Proposition du modèle (intention + slots)")
-                    decision = gr.JSON(label="3. Décision de la politique Python")
-                    security = gr.JSON(label="Sécurité : identité, action en attente")
-                    order = gr.JSON(label="4. Commande en cours (après vérification)")
-                    timings = gr.JSON(label="Temps de calcul (s)")
-            audit = gr.JSON(label="Journal d'audit des modifications (base de cette conversation)")
-
-        with gr.Tab("Journal") as journal_tab:
+        with gr.Tab("Journal") as journal_tab, gr.Column(elem_classes="vs-panel"):
             gr.Markdown("Relecture des journaux de session (`logs/session_*.jsonl`). Le visualiseur lit les "
                         "fichiers et ne modifie rien. Avec les détails, chaque tour montre ce que le **modèle "
                         "a proposé** et ce que **Python a décidé**.")
@@ -217,7 +237,7 @@ def build() -> gr.Blocks:
             auto = gr.Timer(5.0, active=False)
             auto_box = gr.Checkbox(value=False, label="Rafraîchir automatiquement (5 s)")
 
-        with gr.Tab("Comparaison"):
+        with gr.Tab("Comparaison"), gr.Column(elem_classes="vs-panel"):
             gr.Markdown("### Comparer les modèles de compréhension sur une phrase\n"
                         "Chaque modèle reçoit la même phrase sur une session neuve. On voit ce qu'il **propose** "
                         "et ce que la politique Python **déciderait**. Rien n'est modifié.")
@@ -241,7 +261,7 @@ def build() -> gr.Blocks:
                                    wrap=True)
             stt_res = gr.Dataframe(headers=STT_HEADERS, label="STT (benchmarks communs)", wrap=True)
 
-        with gr.Tab("À propos"):
+        with gr.Tab("À propos"), gr.Column(elem_classes="vs-panel"):
             gr.Markdown(ABOUT)
 
         cmp_btn.click(compare, [cmp_text, cmp_models], [cmp_out, cmp_status])
@@ -257,16 +277,29 @@ def build() -> gr.Blocks:
         auto.tick(show_log, [log_choice, details], log_outs)
 
         selectors = [stt, nlu, tts, mode]
-        outs = [chat, reply_audio, transcript, proposal, decision, security, order, audit, timings]
-        start_btn.click(new_conversation, selectors, [session, *outs, status])
-        audio_btn.click(on_audio, [session, mic, *selectors], [session, *outs, mic, status])
-        text_btn.click(on_text, [session, text_in, *selectors], [session, *outs, text_in, status])
-        text_in.submit(on_text, [session, text_in, *selectors], [session, *outs, text_in, status])
-        free_btn.click(free_models, None, status)
+        outs = [chat, reply_audio, transcript, proposal, decision, security, order, audit, timings,
+                card_html, transcript_html]
+        orb = {s: f"() => window.vsOrb && window.vsOrb.{s}" for s in ("afterReply()", "startCall()", "endCall()")}
+        thinking = "() => window.vsOrb && window.vsOrb.set('thinking')"
+        failed = "() => window.vsOrb && window.vsOrb.set('error')"
+
+        start_btn.click(None, None, None, js=orb["startCall()"])
+        start_btn.click(new_conversation, selectors, [session, *outs, status]) \
+            .success(None, None, None, js=orb["afterReply()"]).failure(None, None, None, js=failed)
+        for trigger, fn, inputs, extra in ((audio_btn.click, on_audio, [session, mic, *selectors], mic),
+                                           (text_btn.click, on_text, [session, text_in, *selectors], text_in),
+                                           (text_in.submit, on_text, [session, text_in, *selectors], text_in)):
+            trigger(None, None, None, js=thinking)
+            trigger(fn, inputs, [session, *outs, extra, status]) \
+                .success(None, None, None, js=orb["afterReply()"]).failure(None, None, None, js=failed)
+        free_btn.click(free_models, None, status).then(None, None, None, js=orb["endCall()"])
+        mic.start_recording(None, None, None, js="() => window.vsOrb && window.vsOrb.set('listening')")
+        mic.stop_recording(None, None, None, js="() => window.vsOrb && window.vsOrb.set('idle')")
     return demo
 
 
 if __name__ == "__main__":
     # Une seule requête à la fois ; taille des fichiers reçus limitée par le serveur
     build().queue(default_concurrency_limit=1, max_size=4).launch(
-        server_name="127.0.0.1", share=False, max_file_size=f"{service.settings.max_upload_mb:.0f}mb")
+        server_name="127.0.0.1", share=False, max_file_size=f"{service.settings.max_upload_mb:.0f}mb",
+        css=read_ui("theme.css"), js=read_ui("call.js"))

@@ -69,6 +69,10 @@ class DialogueManager:
             proposal = self.nlu.understand(text, state)
         except NLUFormatError as exc:
             error = str(exc)
+        except Exception as exc:        # ex. RAM insuffisante : tour annulé, journalisé, état inchangé
+            self._log("error", state, stage="nlu", model=self.nlu.name, message=str(exc))
+            state.history.pop()
+            raise
         timings["nlu_s"] = time.perf_counter() - t0
         self._log("nlu_result", state, model=self.nlu.name, text=text, result=proposal,
                   error=error, latency_s=timings["nlu_s"])

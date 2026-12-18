@@ -62,3 +62,16 @@ onglet Journal. Rien n'a été supprimé.
   modèles lourds.
 - Conversation vocale réelle (micro du navigateur), puis plusieurs conversations successives pour détecter une fuite.
 - Réactivité de Windows pendant l'inférence (2 threads).
+
+## 7. Audit du 18/12/2026 et correctifs
+- Validé par l'interface réelle : 4 onglets, conversation texte (≈ 0,8 s par tour, RAM stable), politique de
+  sécurité, NLU scratch, garde-fou (refus propres), audio vérifié avant décodage, journal JSONL, onglet Journal,
+  comparaison (refus de Qwen affiché), résultats d'évaluation, bouton « Libérer les modèles ».
+- Modèle STT scratch copié depuis Drive dans `models/stt_scratch` (SHA-256 identiques) et détecté.
+- Non validé faute de RAM (0,7 à 1,0 Go libres) : Whisper-base, STT scratch dans l'application, MMS-TTS, Qwen,
+  micro du navigateur, libération et fuite avec les modèles lourds.
+- Correctifs : refus STT et NLU journalisés (événement `error`) sans tour fantôme dans l'état du dialogue ;
+  liste des sessions du Journal rafraîchie à l'ouverture de l'onglet ; test de disponibilité indépendant du
+  contenu de `models/`. Vérifiés en conditions réelles. Tests : 2 400 réussis, 218 sur demande.
+- Limite connue à traiter avant la démo : le NLU scratch comprend mal l'identité donnée en une seule phrase
+  (« commande 1042, Sara Benali, code postal 20250 »).

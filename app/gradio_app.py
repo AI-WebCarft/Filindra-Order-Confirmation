@@ -201,7 +201,7 @@ def build() -> gr.Blocks:
                     timings = gr.JSON(label="Temps de calcul (s)")
             audit = gr.JSON(label="Journal d'audit des modifications (base de cette conversation)")
 
-        with gr.Tab("Journal"):
+        with gr.Tab("Journal") as journal_tab:
             gr.Markdown("Relecture des journaux de session (`logs/session_*.jsonl`). Le visualiseur lit les "
                         "fichiers et ne modifie rien. Avec les détails, chaque tour montre ce que le **modèle "
                         "a proposé** et ce que **Python a décidé**.")
@@ -250,6 +250,7 @@ def build() -> gr.Blocks:
 
         log_outs = [log_summary, log_chat, log_table, log_raw]
         refresh_btn.click(lambda: gr.Dropdown(choices=_session_choices()), None, log_choice)
+        journal_tab.select(lambda: gr.Dropdown(choices=_session_choices()), None, log_choice)   # sessions récentes
         log_choice.change(show_log, [log_choice, details], log_outs)
         details.change(show_log, [log_choice, details], log_outs)
         auto_box.change(lambda on: gr.Timer(active=on), auto_box, auto)

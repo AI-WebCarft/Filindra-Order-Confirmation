@@ -142,11 +142,14 @@ def test_generative_mode_with_non_generative_model_warns(tmp_path):
     assert any("gabarits" in w for w in view["warnings"])
 
 
-def test_model_choices_show_availability(tmp_path):
+@pytest.mark.parametrize("trained", [False, True])
+def test_model_choices_show_availability(tmp_path, monkeypatch, trained):
+    """L'étiquette suit la présence réelle du modèle entraîné (indépendant du contenu de models/ sur ce PC)."""
+    from voice_secretary.stt.scratch_stt import ScratchSTT
+    monkeypatch.setattr(ScratchSTT, "is_ready", staticmethod(lambda *a, **k: trained))
     svc, _ = make_service(tmp_path)
-    # stt-scratch : non implémenté tant que l'étape 7 n'a pas produit de modèle (indépendant de la machine)
     labels = dict((name, label) for label, name in svc.model_choices("stt"))
-    assert "non disponible" in labels["stt-scratch"]
+    assert ("non disponible" in labels["stt-scratch"]) is not trained
     assert "non disponible" not in labels["whisper-base"]
 
 

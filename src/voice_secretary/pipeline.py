@@ -58,7 +58,11 @@ class VoicePipeline:
         self._log("user_audio", state, upcoming_turn=True, duration_s=duration, sample_rate=sr)
 
         t0 = time.perf_counter()
-        stt_result = self.stt.transcribe(signal, sr)
+        try:
+            stt_result = self.stt.transcribe(signal, sr)
+        except Exception as exc:        # ex. RAM insuffisante : le refus reste visible dans le journal
+            self._log("error", state, upcoming_turn=True, stage="stt", model=self.stt.name, message=str(exc))
+            raise
         stt_s = time.perf_counter() - t0
         transcript = normalize_spoken_numbers(stt_result.text)
         self._log("stt_result", state, upcoming_turn=True, model=self.stt.name, text=stt_result.text,

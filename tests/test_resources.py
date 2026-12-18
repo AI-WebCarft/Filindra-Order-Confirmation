@@ -181,3 +181,18 @@ def test_service_reads_audio_file_with_its_limits(tmp_path):
     assert v["transcript"] == "bonjour"
     with pytest.raises(AudioRejected):
         svc.handle_audio_file(s, wav(tmp_path / "b.wav", 31.0), SEL)
+
+
+def test_refusals_are_logged_and_state_unchanged(tmp_path):
+    """Un refus faute de RAM (STT ou NLU) apparaît dans le journal et n'ajoute pas de tour fantôme."""
+    import json
+    svc, _, _ = make(tmp_path, free=1.0)                        # STT lourd refusé, NLU scratch accepté
+    s = svc.new_session()
+    with pytest.raises(InsufficientMemory):
+        svc.handle_audio(s, np.zeros(16000, dtype=np.float32), 16000, SEL)
+    with pytest.raises(InsufficientMemory):
+        svc.handle_text(s, "bonjour", Selection("whisper-base", "qwen2.5-0.5b", "mms-tts-fra"))
+    assert s.state.turn_index == 0
+    events = [json.loads(l) for l in s.logger.path.read_text(encoding="utf-8").splitlines()]
+    errors = [(e["data"]["stage"], "RAM libre insuffisante" in e["data"]["message"]) for e in events if e["event"] == "error"]
+    assert errors == [("stt", True), ("nlu", True)]

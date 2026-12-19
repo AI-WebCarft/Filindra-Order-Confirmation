@@ -44,7 +44,7 @@ src/voice_secretary/
   orders/             commandes fictives (SQLite)
   registry.py         choix des modèles par leur nom
   logging_utils.py    journal d'événements JSONL
-app/            interface Gradio
+app/            interface Gradio (gradio_app.py) ; interface premium en cours d'intégration (server.py, api/, web/)
 notebooks/      entraînements et préparation des données (Google Colab)
 evaluation/     scripts et scénarios d'évaluation
 models/         checkpoints (non versionnés)

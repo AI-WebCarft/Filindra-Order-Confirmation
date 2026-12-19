@@ -6,6 +6,12 @@
       "runtimeExecutable": ".venv\\Scripts\\python.exe",
       "runtimeArgs": ["app\\gradio_app.py"],
       "port": 7860
+    },
+    {
+      "name": "premium",
+      "runtimeExecutable": ".venv\\Scripts\\python.exe",
+      "runtimeArgs": ["app\\server.py"],
+      "port": 7860
     }
   ]
 }

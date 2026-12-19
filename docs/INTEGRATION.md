@@ -106,6 +106,9 @@ car Whisper-base n'a jamais restitué correctement le code postal de ces voix de
 
   Le code postal est donc demandé chiffre par chiffre, et le clavier est proposé après un échec. La vérification
   d'identité (`src/`) n'a pas changé : trois informations exactes, trois essais.
+- **Whisper-small compressé (`faster-whisper`, int8) essayé, non retenu** : 9 noms sur 9, mais codes postaux pas
+  meilleurs (1/7), environ 2,1 Go réservés (RAM libre tombée à 0,5 Go) et 10 s par phrase ou plus. Avec la marge du
+  garde-fou il faudrait 3 Go libres. Mesure interrompue pour ne pas faire travailler le disque.
 - **Reste à essayer** : appel complet à la voix, écho des haut-parleurs, réglage des seuils de `vad.js`.
 
 ## Données conservées

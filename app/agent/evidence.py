@@ -149,7 +149,10 @@ def identity(text: str, proposed_name: str | None, expected: list[str]) -> Ident
         elif "postal" in near or (expected == ["code_postal"] and "commande" not in near):
             postals.append(n.digits)
         elif near & {"commande", "numero"} or (expected == ["numero_commande"]) or len(n.digits) == 4:
-            orders.append(n.digits)
+            if len(n.digits) < 4:                            # « la commande mi 40 » : numéro tronqué, jamais deviné
+                unreadable = True
+            else:
+                orders.append(n.digits)
         elif len(n.digits) == 5:
             postals.append(n.digits)
         elif len(n.digits) >= 3:

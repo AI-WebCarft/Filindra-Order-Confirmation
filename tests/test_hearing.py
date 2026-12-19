@@ -101,3 +101,15 @@ def test_incomplete_postal_code_costs_no_attempt(api):  # noqa: F811
     api.say(sid, "Je veux annuler la commande 1042")
     api.say(sid, "Sara Benali, code postal 2250")
     assert api.calls._calls[sid].session.state.verification_failures == 0
+
+
+def test_truncated_order_number_is_asked_again(api):  # noqa: F811
+    """« mille quarante-deux » transcrit « mi 40 peu » : ce n'est pas la commande 40."""
+    sid, _ = api.start()
+    events = api.say(sid, "Je voudrais annuler la commande mi 40 peu.")
+    text = next(e["text"] for e in events if e["type"] == "reply")
+    assert "40" not in text and "chiffre par chiffre" in text
+    text = next(e["text"] for e in api.say(sid, "1 0 4 2") if e["type"] == "reply")
+    assert "j'ai noté la commande 1042" in text
+    deferred = api.calls._calls[sid].session.state.deferred_request
+    assert deferred.intent.value == "annuler_commande" and list(deferred.slots.values()) == ["1042"]

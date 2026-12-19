@@ -21,6 +21,7 @@ CUSTOMERS = [{"first_name": "Sara", "last_name": "Benali"}, {"first_name": "Omar
     ("Sara Benali, et le code postal C20250.", "20250"), ("le code postal c20250", "20250"),
     ("le code postal C40 000.", "40000"), ("code postal C-20 000.", "20000"), ("code postal 59 000.", "59000"),
     ("2 héros, 2, 5 héros.", "20250"),
+    ("De, Zéro, De, Cinq, Zéro.", "20250"), ("Deux, zéro, deux, cinq, zéro.", "20250"),
 ])
 def test_postal_code_glued_to_c_est(text, code):
     assert identity(clean_transcript(text), None, ["nom", "code_postal"]).postal == (code,)
@@ -28,6 +29,7 @@ def test_postal_code_glued_to_c_est(text, code):
 
 @pytest.mark.parametrize("text, name", [
     ("Omar, Ziani.", "Omar Ziani"), ("Non, merci.", None), ("Bonjour, Sara.", "Sara"), ("Oui, madame.", None),
+    ("Sara, Benali, 202, 5, 5.", "Sara Benali"),
 ])
 def test_comma_inside_a_name(text, name):
     assert identity(clean_transcript(text), None, ["nom"]).name == name
@@ -113,3 +115,22 @@ def test_truncated_order_number_is_asked_again(api):  # noqa: F811
     assert "j'ai noté la commande 1042" in text
     deferred = api.calls._calls[sid].session.state.deferred_request
     assert deferred.intent.value == "annuler_commande" and list(deferred.slots.values()) == ["1042"]
+
+
+@pytest.mark.parametrize("text", ["Deux de ces articles.", "Un de deux.", "De rien, merci.", "Un, deux.", "De la part de Sara."])
+def test_ordinary_words_are_not_read_as_digits(text):
+    assert not any(c.isdigit() for c in clean_transcript(text).replace("2", "").replace("1", ""))
+    assert identity(clean_transcript(text), None, ["nom", "code_postal"]).postal == ()
+
+
+def test_first_complete_call_with_the_real_microphone(api):  # noqa: F811
+    """Transcriptions exactes de Whisper pendant l'appel réel du 19/12/2026 : le nom donné en premier est gardé."""
+    reply = lambda text: next(e["text"] for e in api.say(sid, text) if e["type"] == "reply")  # noqa: E731
+    sid, _ = api.start()
+    api.calls._calls[sid].conversation.memory.voice = True
+    assert "annuler la commande 1042" in reply("Je voudrais annuler la commande 104-2.")
+    again = reply("Sara, Benali, 202, 5, 5.")
+    assert "votre code postal" in again and "votre nom" not in again
+    assert again.count("chiffre par chiffre") == 1
+    assert "identité est vérifiée" in reply("De, Zéro, De, Cinq, Zéro.")
+    assert "est annulée" in reply("Oui, je confirme.")

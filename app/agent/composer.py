@@ -104,7 +104,8 @@ class Composer:
 
         if memory.voice and body.question == "identity":     # conseils utiles au micro seulement, avant la question
             head, dot, question = body.text.rpartition(". ")
-            tips = "Dites le code postal chiffre par chiffre. " if "code_postal" in body.expected else ""
+            tips = "Dites le code postal chiffre par chiffre. " \
+                if "code_postal" in body.expected and "chiffre par chiffre" not in body.text else ""
             if d.kind in (K.IDENTITY_FAILED, K.ASK_REPHRASE, A.CLARIFY):
                 tips += "Vous pouvez aussi répondre avec le bouton clavier. "
             body.text = f"{head}{dot}{tips}{question}"

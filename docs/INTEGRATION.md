@@ -9,13 +9,13 @@ configuration ne sont pas modifiés.
 | 2 | Découpage en modules (`app/web/`), moteur fictif retiré | fait |
 | 3 | Serveur local et API (`app/server.py`, `app/api/`) | fait |
 | 4 | Tour vocal côté serveur : contexte, ambiguïté, confirmation, réponses composées, nombres prononcés | fait, testé sur **fichiers audio** |
-| 5 | Micro, silences, lecture, orbe et carte réels dans l'interface ; texte de confidentialité exact | fait ; **essai au microphone à valider** |
+| 5 | Micro, silences, lecture, orbe et carte réels dans l'interface ; texte de confidentialité exact | fait ; appel complet réussi au microphone le 19/12/2026 |
 | 6 | Interruption réelle, écho, faux déclenchements ; événement d'interruption au journal | à faire |
 | 7 | Journal, Comparaison, Réglages, À propos | à faire |
 | 8 | Vitesse et mémoire (10 tours, puis 3 appels de suite) | à faire |
 | 9 | Vérification complète et documentation finale | à faire |
 
-**Aucune fonction vocale n'est validée au microphone à ce jour.**
+**Essayé au microphone : un seul appel complet (annulation), une seule voix.** Le reste des fonctions ne l'est pas encore.
 
 ## Lancer
 `.venv\Scripts\python.exe app\server.py`, puis <http://127.0.0.1:7860>. Même port que Gradio : les deux applications ne
@@ -94,7 +94,7 @@ car Whisper-base n'a jamais restitué correctement le code postal de ces voix de
   garde-fou (0,8 Go libres) : message clair, appel conservé. **Aucun appel complet avec les vrais modèles dans la page.**
 - **Premier appel au vrai microphone, vrais modèles** : accueil, capture, Whisper, NLU et MMS ont fonctionné ensemble ;
   « Je voudrais annuler la commande 1042 » compris du premier coup. Identité **non** vérifiée : nom et code postal mal
-  transcrits par whisper-base. Appel non terminé, étape 5 non validée.
+  transcrits par whisper-base. Appel non terminé.
 - **Corrections** (`NameHints`, `clean_transcript`) mesurées sur 32 phrases de synthèse Windows (3 voix ; 8 noms, dont
   5 clients), pas sur une voix humaine :
 
@@ -109,7 +109,12 @@ car Whisper-base n'a jamais restitué correctement le code postal de ces voix de
 - **Whisper-small compressé (`faster-whisper`, int8) essayé, non retenu** : 9 noms sur 9, mais codes postaux pas
   meilleurs (1/7), environ 2,1 Go réservés (RAM libre tombée à 0,5 Go) et 10 s par phrase ou plus. Avec la marge du
   garde-fou il faudrait 3 Go libres. Mesure interrompue pour ne pas faire travailler le disque.
-- **Reste à essayer** : appel complet à la voix, écho des haut-parleurs, réglage des seuils de `vad.js`.
+- **Premier appel complet à la voix** (session `61072fd73177`, « Recommandé », corrections en place) : 8 tours, tous au
+  microphone ; commande 1042, identité vérifiée, « Oui, je confirme », annulation exécutée, fin de l'appel. 2 min 59.
+  Accueil : 36 s avant le premier son (chargement de MMS). Ensuite 3,6 à 7,4 s entre l'envoi de la phrase et la voix.
+  Le code postal a demandé trois essais ; les causes relevées sont corrigées et rejouées par un test, pas encore au micro.
+- Deux enregistrements précédents ont duré 20 et 28 s, au volume maximal : fin de phrase non détectée, cause non établie.
+- **Reste à essayer** : autres demandes à la voix, écho des haut-parleurs, seuils de `vad.js` dans le bruit.
 
 ## Données conservées
 | Donnée | Conservation |

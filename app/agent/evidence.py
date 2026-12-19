@@ -16,9 +16,18 @@ _DIGIT_WORDS = {"zero": 0, "un": 1, "deux": 2, "trois": 3, "quatre": 4, "cinq": 
 _CANON = {"vingts": "vingt", "cents": "cent", "milles": "mille"}
 
 
+def _spelled(text: str) -> str:
+    """« De, Zéro, De, Cinq, Zéro. » → 20250 : phrase faite uniquement de chiffres dictés (« deux » entendu « de »)."""
+    words = fold(text).split()
+    digits = [str(_DIGIT_WORDS[w]) if w in _DIGIT_WORDS else w if re.fullmatch(r"\d", w) else "2" if w in ("de", "deu") else None
+              for w in words]
+    sure = sum(w not in ("de", "deu") for w in words)
+    return "".join(digits) + "." if len(words) in (4, 5) and None not in digits and sure >= 2 else text
+
+
 def clean_transcript(text: str) -> str:
     """Recolle les numéros découpés à l'oral : « 2-0-2-5-0 », « 2.0.2.5.0 », « 20.250 », « 1 042 », « c20250 »."""
-    text = re.sub(r"\b[cC][’'-]?(?=\d)", "c'est ", text or "")          # « code postal c'est 20250 » écrit « C20250 »
+    text = re.sub(r"\b[cC][’'-]?(?=\d)", "c'est ", _spelled(text or ""))          # « code postal c'est 20250 » écrit « C20250 »
     text = re.sub(r"(?i)(?<=\d)([ ,.-]+)h[ée]ros?\b", r"\g<1>0", text)     # « deux, zéro » écrit « 2 héros »
     text = re.sub(r"\b\d(?:[.,\-– ]+\d){2,}\b", lambda m: re.sub(r"\D", "", m[0]), text)
     text = re.sub(r"(?<=\d)[-–](?=\d)", "", text)
@@ -127,9 +136,9 @@ def find_name(text: str, proposed: str | None, expected: bool) -> str | None:
         tail = find_name(text[introduced.end():], None, True)
         if tail:
             return tail
-    pair = re.fullmatch(r"\W*([^\W\d_]+), ([^\W\d_]+)\W*", text)
+    pair = re.fullmatch(r"\W*([^\W\d_]+), ([^\W\d_]+)\W*(?:\d[\d\W]*)?", text)
     if expected and pair and not any(fold(w) in _NOT_A_NAME for w in pair.groups()):
-        return " ".join(pair.groups())                       # « Omar, Ziani. » : virgule mise par la transcription
+        return " ".join(pair.groups())                       # « Omar, Ziani, 202. » : virgules de la transcription
     if expected and not is_question(text):
         # « je ne sais pas » ou « je veux… » n'est pas un nom : seules les propositions sans phrase comptent
         clean = find_runs([c for c in clauses(text) if not _SENTENCE.search(fold(c) + " ")])

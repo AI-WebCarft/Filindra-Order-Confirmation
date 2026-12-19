@@ -1,15 +1,16 @@
 /* Moteur : enchaînement écoute → serveur → voix. Le micro, la lecture et le serveur sont faux UNIQUEMENT ici. */
-import { test } from "node:test";
+import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { createEngine } from "../../app/web/js/engine.js";
 
+const engines = []; after(() => engines.forEach((e) => e.stop()));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function until(check, what) { for (let i = 0; i < 400; i++) { if (check()) return; await sleep(5); } assert.fail(`jamais : ${what}`); }
 const CARD = { request: null, order: null, status: null, delivery: null, client: null, identity: "none", executed: [] };
 
-function setup({ clip = 40 } = {}) {
+function setup({ clip = 40, silence } = {}) {
   const log = [], calls = [], answers = [], errors = [], server = { history: 1, view: null, busy: false };
-  const mic = { listening: false, listens: [], muted: false, level: 0, async open() {}, close() {}, pause() { mic.listening = false; }, listen(p) { mic.listening = true; mic.listens.push(p); } };
+  const mic = { ready: true, listening: false, listens: [], muted: false, level: 0, async open() {}, close() {}, pause() { mic.listening = false; }, listen(p) { mic.listening = true; mic.listens.push(p); } };
   let stop = null;
   const player = { level: 0, played: [], async load(b) { return { duration: clip / 1000, b }; },
     play(b) { player.played.push(b); return new Promise((r) => { const t = setTimeout(() => r(true), clip); stop = () => { clearTimeout(t); r(false); }; }); }, stop() { stop?.(); } };
@@ -20,6 +21,7 @@ function setup({ clip = 40 } = {}) {
     if (path.startsWith("/wav")) return new Response(new ArrayBuffer(8));
     if (init.method === "DELETE") return new Response(null, { status: 204 });
     if (!init.method) return Response.json({ busy: server.busy, view: server.view });
+    if (init.method === "PUT") return Response.json({});
     const a = answers.shift();
     if (a instanceof Error) throw a;
     if (a.status) return Response.json({ code: a.code }, { status: a.status });
@@ -34,21 +36,21 @@ function setup({ clip = 40 } = {}) {
       await sleep(a.wait); send({ type: "done", view: { ...a.v, audio_urls: a.audio.map((_, i) => `/wav/${i}`) } }); c.close();
     } }));
   }
-  const engine = createEngine({ mic, player, request }), said = { client: [], agent: [] };
+  const engine = createEngine({ mic, player, request, silence }), said = { client: [], agent: [] }; engines.push(engine);
   engine.on.onStateChange = (e) => { if (log.at(-1) !== e.state) log.push(e.state); if (e.state === "ended") log.end = e; };
   const line = (who) => ({ id, delta, interrupted }) => { let m = said[who].find((x) => x.id === id); if (!m) said[who].push(m = { id, text: "", entities: [] }); if (delta) { m.text += `${m.text ? " " : ""}${delta.pre}${delta.text}${delta.tail}`; if (delta.entity) m.entities.push(`${delta.entity}:${delta.text}`); } if (interrupted) m.cut = true; };
   engine.on.onUserSpeech = line("client"); engine.on.onAssistantReply = line("agent");
   const fields = []; engine.on.onFieldUpdate = (f) => fields.push(f); engine.on.onError = (e) => errors.push(e.code);
   return { engine, mic, player, log, calls, answers, reply, said, errors, fields, server, posts: () => calls.filter(([m]) => m === "POST") };
 }
-const started = async (s) => { s.server.history = -1; s.answers.push(s.reply("Bonjour. Que puis-je faire ?")); s.engine.start({ voice: true, models: { stt: "w" } }); await until(() => s.log.at(-1) === "listening", "écoute"); };
+const started = async (s) => { s.server.history = -1; s.answers.push(s.reply("Bonjour. Que puis-je faire ?")); s.engine.start({ voice: true, model: "scratch" }); await until(() => s.log.at(-1) === "listening", "écoute"); };
 
 test("accueil parlé, puis écoute ; jamais d'écoute pendant la voix", async () => {
   const s = setup();
   s.engine.on.onStateChange = ((f) => (e) => { if (e.state === "speaking") assert.equal(s.mic.listening, false); f(e); })(s.engine.on.onStateChange);
   await started(s);
   assert.equal(s.player.played.length, 2); assert.equal(s.said.agent[0].text, "Bonjour. Que puis-je faire ?"); assert.ok(s.mic.listening);
-  assert.deepEqual(JSON.parse(s.posts()[0][2]), { voice: true, stt: "w" });
+  assert.deepEqual(JSON.parse(s.posts()[0][2]), { voice: true, model: "scratch" });
 });
 test("tour vocal : transcription, carte, réponse, et question entendue", async () => {
   const s = setup(); await started(s);
@@ -129,4 +131,28 @@ test("raccrocher : plus aucun événement, appel fermé sur le serveur", async (
   const s = setup({ clip: 80 }); await started(s); s.answers.push(s.reply("Une. Deux.")); s.engine.sendText("oui"); await until(() => s.log.at(-1) === "speaking", "parole");
   s.engine.stop(); const n = s.log.length, words = JSON.stringify(s.said); await sleep(250);
   assert.equal(s.log.length, n); assert.equal(JSON.stringify(s.said), words); assert.deepEqual(s.calls.at(-1).slice(0, 2), ["DELETE", "/api/sessions/s1"]);
+});
+test("silence : l'assistante relance ; jamais si la personne parle, écrit ou a coupé son micro", async () => {
+  const s = setup({ silence: 60 }); await started(s);
+  s.answers.push(s.reply("Êtes-vous toujours là ?")); await until(() => s.posts().length === 2, "relance");
+  assert.equal(s.posts()[1][1], "/api/sessions/s1/silence"); await until(() => s.log.at(-1) === "listening", "écoute"); assert.equal(s.said.client.length, 0);
+  s.mic.onStart(); await sleep(120); assert.equal(s.posts().length, 2, "la personne parle");
+  s.mic.onNoise(); s.engine.setManual(true); await sleep(120); assert.equal(s.posts().length, 2, "elle écrit");
+  s.engine.muteMic(true); s.engine.setManual(false); await sleep(120); assert.equal(s.posts().length, 2, "micro coupé");
+  s.mic.ready = false; s.engine.muteMic(false); await sleep(120); assert.equal(s.posts().length, 2, "micro jamais ouvert"); s.engine.stop();
+});
+test("raccrocher pendant l'attente : aucune relance", async () => {
+  const s = setup({ silence: 60 }); await started(s); s.engine.stop(); await sleep(120); assert.equal(s.posts().length, 1);
+});
+test("difficultés répétées : l'aide demandée par le serveur arrive après la réponse", async () => {
+  const s = setup(), help = []; s.engine.on.onHelp = (h) => help.push([h, s.log.at(-1)]); await started(s); assert.deepEqual(help, []);
+  s.answers.push(s.reply("Vous pouvez écrire.", { help: "keyboard" })); s.engine.sendText("euh"); await until(() => help.length, "aide"); assert.deepEqual(help, [["keyboard", "listening"]]);
+});
+test("changement de modèle : seul le nom du choix est envoyé", async () => {
+  const s = setup(); await started(s); await s.engine.setModel("pretrained");
+  assert.deepEqual(s.calls.at(-1), ["PUT", "/api/sessions/s1/models", JSON.stringify({ model: "pretrained" })]);
+});
+test("code postal épelé par la voix : affiché normalement et masquable", async () => {
+  const s = setup(); await started(s); s.answers.push(s.reply("Code postal 2 0 2 5 0. Est-ce exact ?")); s.engine.sendText("voilà"); await until(() => s.mic.listens.length === 2, "écoute");
+  assert.equal(s.said.agent.at(-1).text, "Code postal 20250. Est-ce exact ?"); assert.deepEqual(s.said.agent.at(-1).entities, ["postal:20250"]);
 });

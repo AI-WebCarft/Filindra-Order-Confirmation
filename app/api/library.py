@@ -6,10 +6,13 @@ Le journal des appels, la comparaison et les résultats d'évaluation sont des o
 
 from __future__ import annotations
 
+from datetime import datetime
+
 from fastapi import APIRouter, Request
 
 from api.sessions import calls_of
 from voice_secretary import registry
+from voice_secretary.opening_hours import advisors_open
 from voice_secretary.resources import process_rss_gb
 
 router = APIRouter(prefix="/api")
@@ -36,6 +39,7 @@ def status(request: Request):
         "default": registry.get_spec("stt", cfg.stt_model).family,
         "configurations": choices,
         "limits": {"audio_seconds": service.audio_limits.max_seconds, "audio_bytes": service.audio_limits.max_bytes},
+        "advisors_open": advisors_open(datetime.now()),
         "log_days": service.logs.keep_days,
         "calls": calls.count(),
     }

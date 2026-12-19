@@ -1,46 +1,58 @@
 /* ======================================================================
    MOTEUR : le seul lien entre l'interface et le serveur local. Il enchaîne micro → serveur → voix → micro.
 
-   Méthodes    start({ voice, models })  stop()  interrupt()  sendText(texte) -> accepté ?
-               openMic()  muteMic(bool)  setManual(bool)  retry()  loadModels(modèles)  status()  level
+   Méthodes    start({ voice, model })  stop()  interrupt()  sendText(texte) -> accepté ?
+               openMic()  muteMic(bool)  setManual(bool)  retry()  setModel(nom)  status()  level
    Événements  onUserSpeech     { id, delta: { text, entity, tail } } puis { id, final: true }
                onAssistantReply idem, plus { id, final: true, interrupted: true }
                onFieldUpdate    { field, value, status: "set" | "confirm" | "pending", source }
                onStateChange    { state: loading|listening|thinking|speaking|interrupted|ended, outcome, order }
+               onHelp           "keyboard" | "pause" : le client n'arrive pas à se faire comprendre
                onError          { code: connection|memory|audio|model|internal|session|voice|mic }
 
    Tout vient du serveur : aucune réponse, aucune donnée n'est inventée ici.
    ====================================================================== */
 const PATIENCE = 900, PATIENCE_NUMBERS = 1400;      // on dicte un numéro avec des pauses
+const SILENCE = 12000;                              // personne ne parle : l'assistante relance le client
 const OUTCOMES = { annuler: "cancelled", confirmer: "confirmed", modifier_adresse: "modified", modifier_creneau: "modified", modifier_quantite: "modified" };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-export function createEngine({ mic, player, request = (...a) => fetch(...a) }) {
-  const on = { onUserSpeech() {}, onAssistantReply() {}, onFieldUpdate() {}, onStateChange() {}, onError() {} };
+export function createEngine({ mic, player, request = (...a) => fetch(...a), silence = SILENCE }) {
+  const on = { onUserSpeech() {}, onAssistantReply() {}, onFieldUpdate() {}, onStateChange() {}, onHelp() {}, onError() {} };
   let run = 0, ids = 0, session = null, options = {}, known = 0, card = {};
   let streaming = null;          // tour en cours de réception
   let speech = null;             // réponse en cours de lecture
   let last = null;               // dernière demande, gardée en mémoire jusqu'à sa réponse
   let presented = false;         // la dernière réponse a été jouée (ou affichée) jusqu'au bout
-  let question = null, manual = false, phase = "idle";
+  let question = null, manual = false, phase = "idle", quiet = 0;
 
   const set = (state, more = {}) => { phase = state; on.onStateChange({ state, ...more }); };
-  const fail = (code) => { mic.pause(); phase = "failed"; on.onError({ code }); };
+  const fail = (code) => { clearTimeout(quiet); mic.pause(); phase = "failed"; on.onError({ code }); };
 
   /* ---------- écoute */
   function listen() {
     if (phase === "ended" || phase === "failed") return;
     set("listening");
     if (!manual) mic.listen(question === "identity" || question === "info" ? PATIENCE_NUMBERS : PATIENCE);
+    waitForSpeech();
   }
+  /* Relance après un silence : jamais si le micro est fermé ou coupé, ni pendant que le client parle ou écrit. */
+  function waitForSpeech() {
+    clearTimeout(quiet);
+    if (manual || !mic.ready || mic.muted) return;
+    quiet = setTimeout(() => { if (phase === "listening") ask({ path: "silence" }); }, silence);
+  }
+  mic.onStart = () => clearTimeout(quiet);
+  mic.onNoise = () => { if (phase === "listening") waitForSpeech(); };
   mic.onUtterance = (data) => ask({ path: `audio?heard=${presented}`, type: "audio/wav", body: data });
   mic.onLost = () => { if (session) on.onError({ code: "mic" }); };
 
   /* ---------- texte affiché */
   function words(text, spoken) {
-    return text.split(/\s+/).filter(Boolean).map((word) => {
+    const joined = text.replace(/\b(\d) (\d) (\d) (\d) (\d)\b/g, "$1$2$3$4$5");      // code postal épelé par la voix, écrit normalement
+    return joined.split(/\s+/).filter(Boolean).map((word) => {
       const [, pre, core, tail] = word.match(/^([«"(]*)(.*?)([.,;:!?»")]*)$/);
-      const entity = core === card.order?.id || (spoken && /^\d{4}$/.test(core)) ? "order" : spoken && /^\d{5}$/.test(core) ? "postal"
+      const entity = core === card.order?.id || (spoken && /^\d{4}$/.test(core)) ? "order" : /^\d{5}$/.test(core) ? "postal"
         : spoken && /^(annul|confirm|modifi|chang)/i.test(core) ? "intent" : undefined;
       return { pre, text: core, entity, tail };
     });
@@ -154,6 +166,7 @@ export function createEngine({ mic, player, request = (...a) => fetch(...a) }) {
       if (view.reply && !view.audio_urls.length) on.onError({ code: "voice" });
       if (me.cut) return;                                      // déjà en écoute
       presented = true; listen();
+      if (view.help) on.onHelp(view.help);
     } catch (e) {
       if (id !== run) return;
       if (!e.code) console.warn(e);
@@ -167,10 +180,10 @@ export function createEngine({ mic, player, request = (...a) => fetch(...a) }) {
     const { code } = await r.json().catch(() => ({}));
     throw Object.assign(new Error(code), { code: ["session", "audio", "model"].includes(code) ? code : "connection" });
   }
-  const begin = () => turn(() => open("/api/sessions", "application/json", JSON.stringify({ voice: !!options.voice, ...options.models })));
+  const begin = () => turn(() => open("/api/sessions", "application/json", JSON.stringify({ voice: !!options.voice, model: options.model })));
   async function ask(demand) {
     const id = run;
-    mic.pause(); last = demand; set("thinking");
+    clearTimeout(quiet); mic.pause(); last = demand; set("thinking");
     await streaming;                                           // réponse interrompue : le serveur finit d'abord
     if (id !== run || phase === "ended") return;
     last = demand;
@@ -206,7 +219,7 @@ export function createEngine({ mic, player, request = (...a) => fetch(...a) }) {
     on, retry,
     start(o = {}) { run++; session = null; last = null; known = 0; card = {}; question = null; options = o; phase = "idle"; streaming = null; begin(); },
     stop() {
-      run++; phase = "idle"; mic.pause(); mic.close(); if (speech) { speech.cut = true; speech.timers.forEach(clearTimeout); } player.stop(); speech = last = null;
+      run++; phase = "idle"; clearTimeout(quiet); mic.pause(); mic.close(); if (speech) { speech.cut = true; speech.timers.forEach(clearTimeout); } player.stop(); speech = last = null;
       if (session) request(`/api/sessions/${session}`, { method: "DELETE", keepalive: true }).catch(() => {});
       session = null;
     },
@@ -224,12 +237,12 @@ export function createEngine({ mic, player, request = (...a) => fetch(...a) }) {
       return true;
     },
     openMic: () => mic.open().then(() => { if (phase === "listening") listen(); }),
-    muteMic(v) { mic.muted = v; },
+    muteMic(v) { mic.muted = v; if (phase === "listening") waitForSpeech(); },
     /* clavier ouvert : le bruit des touches ne doit pas partir comme une phrase */
-    setManual(v) { if (manual === v) return; manual = v; if (v) mic.pause(); else if (phase === "listening") listen(); },
-    async loadModels(models) {
-      options = { ...options, models };
-      if (session) await request(`/api/sessions/${session}/models`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(models) }).catch(() => {});
+    setManual(v) { if (manual === v) return; manual = v; if (v) { clearTimeout(quiet); mic.pause(); } else if (phase === "listening") listen(); },
+    async setModel(model) {
+      options = { ...options, model };
+      if (session) await request(`/api/sessions/${session}/models`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ model }) }).catch(() => {});
     },
     async status() { const r = await request("/api/status"); if (!r.ok) throw new Error("status"); return r.json(); },
     get level() { return phase === "speaking" ? player.level : phase === "listening" ? mic.level : 0; },

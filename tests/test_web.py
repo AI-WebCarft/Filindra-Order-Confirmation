@@ -1,4 +1,4 @@
-"""Interface premium (app/web) : découpage fidèle à la version validée, aucune simulation, aucun texte manquant."""
+"""Interface premium (app/web) : une seule page, aucune simulation, aucun texte manquant."""
 
 import re
 import shutil
@@ -9,19 +9,34 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 WEB = ROOT / "app" / "web"
-REFERENCE = (ROOT / "demo" / "assistant-vocal-premium.html").read_text(encoding="utf-8")
 JS = {p.name: p.read_text(encoding="utf-8") for p in (WEB / "js").glob("*.js")}
 HTML = (WEB / "index.html").read_text(encoding="utf-8")
 CSS = (WEB / "styles.css").read_text(encoding="utf-8")
 
 
-def test_design_is_the_validated_one():
-    """Styles, balisage et orbe proviennent à l'identique de l'interface validée."""
-    assert CSS.strip() == REFERENCE.split("<style>", 1)[1].split("</style>", 1)[0].strip()
-    body = REFERENCE.split("<body>", 1)[1].split("<script>", 1)[0].strip()
-    assert body in HTML
-    orb = REFERENCE.split("function createOrb", 1)[1].split("/* ====", 1)[0].strip()
-    assert orb in JS["orb.js"]
+def test_the_client_page_has_only_what_a_call_needs():
+    """Une seule page : ni journal, ni comparaison, ni résultats ; les deux disponibilités sont toujours visibles."""
+    assert not list((ROOT / "app").rglob("*gradio*.py")) and len(list(WEB.glob("*.html"))) == 1
+    for word in ("journal.", "compar", "gradio", "/api/results"):
+        assert word not in (HTML + JS["ui.js"] + JS["engine.js"]).lower(), word
+    for needed in ("orb", "welcome", "begin", "transcript", "mic", "keys", "hang", "assistant-open", "advisors-open"):
+        assert f'id="{needed}"' in HTML, needed
+
+
+def test_exactly_two_models_and_from_scratch_first():
+    assert 'MODELS = ["scratch", "pretrained"]' in JS["ui.js"] and 'model: "scratch"' in JS["ui.js"]
+    everything = (HTML + CSS + "".join(JS.values())).lower()
+    for gone in ("recommended", "recommandé", "qwen"):
+        assert gone not in everything, gone
+
+
+def test_orb_stays_a_sphere_in_every_state():
+    """États complets, et aucun bruit dans le calcul du contour : seul l'intérieur est mobile."""
+    states = re.findall(r"^  (\w+): +\{ speed", JS["orb.js"], re.M)
+    assert states == ["idle", "listening", "thinking", "speaking", "interrupted"]
+    outline = re.search(r"float r = length\(p\), R = ([^,]+), q", JS["orb.js"])[1]
+    assert "noise" not in outline and "fbm" not in outline
+    assert "canvas2d" in JS["orb.js"] and "calm()" in JS["orb.js"] and "prefers-reduced-motion" in CSS
 
 
 def test_no_simulation_in_the_application():
@@ -73,8 +88,8 @@ def test_every_value_sent_by_the_server_has_a_label():
     from voice_secretary.orders.models import DELIVERY_SLOTS, OrderStatus
 
     keys = {f"v.{v}" for v in [*(a.value for a in ActionType), *(s.value for s in OrderStatus), *DELIVERY_SLOTS, "modifier", "suivi"]}
-    keys |= {f"e.{c}{end}" for c in ("connection", "memory", "audio", "model", "internal", "session", "voice", "mic") for end in ("", ".act")}
-    keys |= {f"id.{i}" for i in ("none", "pending", "verified", "locked")} | {f"sum.{o}" for o in ("cancelled", "confirmed", "modified", "none")}
+    keys |= {f"e.{c}{end}" for c in ("connection", "memory", "audio", "model", "internal", "session", "voice", "mic", "keyboard", "pause") for end in ("", ".act")}
+    keys |= {f"id.{i}" for i in ("review", "pending", "verified", "locked")} | {f"sum.{o}" for o in ("cancelled", "confirmed", "modified", "none")}
     keys |= {f"s.{s}" for s in ("loading", "listening", "thinking", "speaking", "interrupted")}
     assert keys <= set(_dictionary("fr")), keys - set(_dictionary("fr"))
 
@@ -87,9 +102,9 @@ def test_javascript(name):
     assert run.returncode == 0, run.stdout[-3000:] + run.stderr[-1000:]
 
 
-def test_only_the_font_comes_from_the_network():
+def test_nothing_comes_from_the_network():
     urls = set(re.findall(r"https?://([\w.-]+)", HTML + CSS + "\n".join(JS.values())))
-    assert urls <= {"fonts.googleapis.com", "fonts.gstatic.com", "www.w3.org"}, urls
+    assert urls <= {"www.w3.org"}, urls
 
 
 def test_every_module_is_preloaded():

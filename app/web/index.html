@@ -3,13 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Assistante vocale</title>
+<title>Assistante virtuelle</title>
 <meta name="description" content="Assistante vocale de service client, sur ce PC. Clients et commandes fictifs.">
-<meta name="theme-color" content="#e9e8e5" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#131210" media="(prefers-color-scheme: dark)">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='13' fill='%23ffae1f'/%3E%3Ccircle cx='19' cy='13' r='7' fill='%23fff3d0'/%3E%3C/svg%3E">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<meta name="theme-color" content="#faf8f4">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='13' fill='%23ff9d1c'/%3E%3Ccircle cx='19' cy='12' r='7' fill='%23ffdf7a'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="styles.css">
 <link rel="modulepreload" href="js/engine.js">
 <link rel="modulepreload" href="js/i18n.js">
@@ -21,87 +18,70 @@
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
-  <symbol id="i-wave" viewBox="0 0 24 24"><path d="M4 10v4M8 6.500v11M12 3v18M16 7.500v9M20 10v4"/></symbol>
-  <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5 9-5ZM3 12.500l9 5 9-5M3 17l9 5 9-5"/></symbol>
   <symbol id="i-chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.500 4.500 4.500L19 7.500"/></symbol>
   <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.500v2M12 19.500v2M2.500 12h2M19.500 12h2M5.300 5.300l1.400 1.400M17.300 17.300l1.400 1.400M18.700 5.300l-1.400 1.400M6.700 17.300l-1.400 1.400"/></symbol>
   <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.500A8.500 8.500 0 0 1 9.500 4a8.500 8.500 0 1 0 10.500 10.500Z"/></symbol>
-  <symbol id="i-sound" viewBox="0 0 24 24"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500H4ZM15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a7.800 7.800 0 0 1 0 11"/></symbol>
-  <symbol id="i-nosound" viewBox="0 0 24 24"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500H4ZM16 9.500l5 5M21 9.500l-5 5"/></symbol>
   <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.500 11.500a6.500 6.500 0 0 0 13 0M12 18v3"/></symbol>
   <symbol id="i-nomic" viewBox="0 0 24 24"><path d="M15 10.500V6a3 3 0 0 0-5.800-1M9 9v2a3 3 0 0 0 4.500 2.600M5.500 11.500a6.500 6.500 0 0 0 10.300 5.300M18.500 11.500c0 .9-.2 1.700-.5 2.500M12 18v3M4 4l16 16"/></symbol>
-  <symbol id="i-keys" viewBox="0 0 24 24"><rect x="2.500" y="6" width="19" height="12" rx="2.500"/><path d="M6.500 10h.01M10 10h.01M14 10h.01M17.500 10h.01M8 14h8"/></symbol>
   <symbol id="i-hang" viewBox="0 0 24 24"><path d="M3 14.200c0-3 4-5.200 9-5.200s9 2.200 9 5.200v1.300c0 .7-.6 1.200-1.300 1.100l-3-.4c-.6-.1-1-.6-1-1.200v-1.600a13 13 0 0 0-7.400 0V15c0 .6-.4 1.100-1 1.200l-3 .4c-.7.1-1.300-.4-1.300-1.100Z"/></symbol>
   <symbol id="i-send" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
 </svg>
 
-<h1 class="sr" data-t="title"></h1>
 <div class="app" id="app" data-phase="idle">
-
   <header class="top">
+    <span class="brand" data-t="title"></span>
+    <span class="spring"></span>
     <div class="pick">
       <button class="ghost" id="model-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="model-menu"></button>
       <div class="menu" id="model-menu" role="menu"></div>
     </div>
-    <span class="spring"></span>
-    <span class="live" id="live"><i></i><span id="live-text"></span></span>
-    <button class="ghost" id="sound" type="button" aria-pressed="false"></button>
     <button class="ghost" id="theme" type="button"></button>
     <div class="pick">
       <button class="ghost" id="lang-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="lang-menu"></button>
-      <div class="menu end" id="lang-menu" role="menu"></div>
+      <div class="menu" id="lang-menu" role="menu"></div>
     </div>
   </header>
 
-  <main class="main" id="main">
-    <section class="card request" id="request" aria-labelledby="request-title">
-      <h2 id="request-title" data-t="card.title"></h2>
-      <dl class="rows" id="rows"></dl>
-      <div class="identity" id="identity" data-state="none">
-        <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path class="shackle" d="M8 10.500V7.500a4 4 0 0 1 8 0v3"/><rect x="5" y="10.500" width="14" height="10" rx="2.500"/></svg>
-        <span id="identity-text" role="status"></span>
-        <svg class="i ick" aria-hidden="true"><use href="#i-check"/></svg>
-      </div>
-      <div class="fold" id="done"><div><div class="done"><span data-t="card.done"></span><svg class="i" aria-hidden="true"><use href="#i-check"/></svg></div></div></div>
-      <div class="fold on" id="empty"><div><p class="empty" data-t="card.empty"></p></div></div>
+  <main class="main">
+    <div class="stage"><button class="orb" id="orb" type="button" disabled></button></div>
+    <div class="state" id="state" role="status"></div>
+
+    <section class="welcome" id="welcome">
+      <h1 data-t="welcome.title"></h1>
+      <p class="lead" data-t="welcome.text"></p>
+      <button class="primary" id="begin" type="button"></button>
+      <p class="consent"><span data-t="consent"></span> <button type="button" id="privacy-open" data-t="privacy.link"></button></p>
     </section>
 
-    <section class="card call" id="call" data-t-label="call">
-      <div class="stage" id="stage"><button class="orb" id="orb" type="button" disabled></button></div>
-      <div class="state" id="state" role="status"></div>
-      <div class="begin" id="begin-box">
-        <button class="primary" id="begin" type="button"></button>
-        <p class="consent"><span data-t="consent"></span> <button type="button" id="privacy-open" data-t="privacy.link"></button></p>
-      </div>
-      <div class="banner fold" id="banner" role="alert"><div><div class="in"><p id="banner-text"></p><button type="button" id="banner-act"></button></div></div></div>
-      <div class="transcript" id="transcript" aria-hidden="true"><div class="lines" id="lines"></div></div>
-      <div class="sr" id="log" role="log" aria-live="polite" data-t-label="transcript"></div>
-      <div class="foot">
-        <div class="dock" id="dock">
-          <div class="fold" id="keys-fold"><div><form class="keys" id="keys" autocomplete="off">
-            <input id="keys-input" type="text" maxlength="200" enterkeyhint="send" data-t-label="keys.label" data-t-hint="keys.hint">
-            <button class="round" type="submit" data-t-label="keys.send"><svg class="i flip" aria-hidden="true"><use href="#i-send"/></svg></button>
-          </form></div></div>
-          <div class="controls">
-            <button class="round" id="mic" type="button"></button>
-            <button class="round" id="keys-btn" type="button" aria-pressed="false" data-t-label="keys.open"><svg class="i" aria-hidden="true"><use href="#i-keys"/></svg></button>
-            <button class="round stop" id="hang" type="button" data-t-label="hang"><svg class="i" aria-hidden="true"><use href="#i-hang"/></svg></button>
-          </div>
-        </div>
-        <div class="summary" id="summary">
-          <div class="txt" role="status"><h3 id="summary-title"></h3><p id="summary-text"></p></div>
-          <div class="acts"><button class="second" id="copy" type="button"></button><button class="primary" id="again" type="button" data-t="again"></button></div>
-        </div>
-      </div>
+    <dl class="facts" id="facts" data-t-label="facts"></dl>
+    <div class="banner" id="banner" role="alert" hidden><p id="banner-text"></p><button type="button" id="banner-act"></button></div>
+    <section class="transcript" id="transcript" tabindex="0" data-t-label="transcript"></section>
+    <div class="sr" id="spoken" aria-live="polite"></div>
+
+    <form class="dock" id="dock" autocomplete="off">
+      <button class="round" id="mic" type="button"></button>
+      <input id="keys" type="text" maxlength="200" enterkeyhint="send" data-t-label="keys.label" data-t-hint="keys.hint">
+      <button class="round send" type="submit" data-t-label="keys.send"><svg class="i flip" aria-hidden="true"><use href="#i-send"/></svg></button>
+      <button class="round stop" id="hang" type="button" data-t-label="hang"><svg class="i" aria-hidden="true"><use href="#i-hang"/></svg></button>
+    </form>
+
+    <section class="summary" id="summary">
+      <div role="status"><h2 id="summary-title"></h2><p id="summary-text"></p></div>
+      <button class="second" id="copy" type="button"></button>
+      <button class="primary" id="again" type="button" data-t="again"></button>
     </section>
   </main>
+
+  <footer class="hours">
+    <span class="avail" id="assistant-open" data-open="unknown"></span>
+    <span class="avail" id="advisors-open" data-open="unknown"></span>
+  </footer>
 </div>
 
-<svg class="links" id="links" aria-hidden="true"></svg>
 <dialog id="privacy" aria-labelledby="privacy-title">
   <h2 id="privacy-title" data-t="privacy.title"></h2>
-  <p data-t="privacy.demo"></p><p data-t="privacy.mask"></p><p data-t="privacy.law"></p>
+  <p data-t="privacy.demo"></p><p id="privacy-kept"></p><p data-t="privacy.law"></p>
   <button class="primary" type="button" id="privacy-close" data-t="privacy.close"></button>
 </dialog>
 </body>

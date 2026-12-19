@@ -15,6 +15,8 @@ from fastapi.testclient import TestClient
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "app"))
 
+from agent.conversation import Conversation  # noqa: E402
+from agent.voice import VoiceService  # noqa: E402
 from api import calls as calls_module, create_app  # noqa: E402
 from tests.test_pipeline_service import make_service  # noqa: E402
 
@@ -24,7 +26,7 @@ IDENTITY = "commande 1042, Sara Benali, 20250"
 
 def wav(seconds=0.5, sr=16000) -> bytes:
     out = io.BytesIO()
-    sf.write(out, np.zeros(int(seconds * sr), dtype=np.float32), sr, format="WAV", subtype="PCM_16")
+    sf.write(out, 0.1 * np.sin(np.arange(int(seconds * sr)) / 10).astype(np.float32), sr, format="WAV", subtype="PCM_16")
     return out.getvalue()
 
 
@@ -43,8 +45,8 @@ class Api:
     def say(self, sid, text):
         return self.events(self.client.post(f"/api/sessions/{sid}/text", json={"text": text}))
 
-    def speak(self, sid, data):
-        return self.events(self.client.post(f"/api/sessions/{sid}/audio", content=data,
+    def speak(self, sid, data, heard=True):
+        return self.events(self.client.post(f"/api/sessions/{sid}/audio?heard={str(heard).lower()}", content=data,
                                             headers={"content-type": "audio/wav"}))
 
 
@@ -53,7 +55,8 @@ def make_api(tmp_path):
     opened = []
 
     def make(**kwargs):
-        service, _ = make_service(tmp_path, **kwargs)
+        base, _ = make_service(tmp_path, **kwargs)
+        service = VoiceService(base.config, base._factory, available_gb=lambda: 100.0)
         client = TestClient(create_app(service), base_url=LOCAL)
         client.__enter__()
         opened.append(client)
@@ -70,7 +73,7 @@ def api(make_api):
 
 
 def kinds(events):
-    return [e["type"] + (":" + e["stage"] if e["type"] == "stage" else "") for e in events]
+    return [e["type"] + (":" + e["stage"] if e["type"] == "stage" else "") for e in events if e["type"] != "audio"]
 
 
 # ---------------------------------------------------------------------- conversation
@@ -113,8 +116,10 @@ def test_voice_turn_streams_transcript_and_returns_audio(make_api):
     events = api.speak(sid, wav())
     assert kinds(events)[:3] == ["stage:transcribing", "transcript", "stage:understanding"]
     assert events[0]["loading"] is True and "1042" in events[1]["text"] and "1000 42" in events[1]["raw"]
-    url = events[-1]["view"]["audio_url"]
-    reply = api.client.get(url)
+    clips = [e for e in events if e["type"] == "audio"]
+    assert [c["url"] for c in clips] == events[-1]["view"]["audio_urls"] and len(clips) >= 2
+    assert " ".join(c["text"] for c in clips) == events[-1]["view"]["reply"]        # phrase par phrase, dans l'ordre
+    reply = api.client.get(clips[0]["url"])
     assert reply.headers["content-type"] == "audio/wav" and reply.headers["cache-control"] == "no-store"
     data, sr = sf.read(io.BytesIO(reply.content))
     assert (len(data), sr) == (800, 16000)
@@ -123,14 +128,14 @@ def test_voice_turn_streams_transcript_and_returns_audio(make_api):
 def test_recording_is_never_kept(make_api, monkeypatch):
     api = make_api(stt_texts=["bonjour"])
     seen = []
-    original = api.service.handle_audio_file
+    original = calls_module.read_audio_file
 
-    def spy(session, path, sel):
+    def spy(path, limits):
         seen.append(Path(path))
         assert seen[-1].exists()
-        return original(session, path, sel)
+        return original(path, limits)
 
-    monkeypatch.setattr(api.service, "handle_audio_file", spy)
+    monkeypatch.setattr(calls_module, "read_audio_file", spy)
     sid, _ = api.start()
     assert api.speak(sid, wav())[-1]["type"] == "done"
     assert api.speak(sid, b"pas un son")[-1]["code"] == "audio"
@@ -139,9 +144,9 @@ def test_recording_is_never_kept(make_api, monkeypatch):
 
 def test_only_last_replies_are_kept(api):
     sid, events = api.start()
-    first = events[-1]["view"]["audio_url"]
+    first = events[-1]["view"]["audio_urls"][0]
     for _ in range(calls_module.KEPT_REPLIES):
-        last = api.say(sid, "bonjour")[-1]["view"]["audio_url"]
+        last = api.say(sid, "bonjour")[-1]["view"]["audio_urls"][0]
     assert api.client.get(first).status_code == 404 and api.client.get(last).status_code == 200
 
 
@@ -149,7 +154,7 @@ def test_tts_failure_keeps_the_text(make_api):
     api = make_api(tts_fail=True)
     _, events = api.start()
     view = events[-1]["view"]
-    assert events[-1]["type"] == "done" and view["audio_url"] is None and view["reply"] and view["warnings"]
+    assert events[-1]["type"] == "done" and view["audio_urls"] == [] and view["reply"] and view["warnings"]
 
 
 def test_models_change_between_turns(api):
@@ -172,18 +177,59 @@ def test_memory_guard_is_reported_and_state_unchanged(api):
     assert api.say(sid, "je veux annuler")[2]["kind"] == "demander_identite"      # l'appel continue
 
 
-def test_at_most_one_heavy_model(make_api):
+def test_models_are_prepared_for_a_voice_call(api):
+    api.start(voice=True)
+    api.calls._worker.submit(lambda: None).result(10)            # fin de la préparation
+    assert [kind for kind, _ in api.service.loaded()] == ["nlu", "tts", "stt"]
+
+
+def test_heavy_models_alternate_without_enough_memory(make_api):
     api = make_api(stt_texts=["bonjour", "bonjour"])
     sid, _ = api.start()
+    heavy = lambda: [k for k in api.service.loaded() if api.service._is_heavy(k)]  # noqa: E731
+    api.service._available = lambda: 1.0 if heavy() else 2.0       # pas assez pour un second modèle
     for _ in range(2):
-        api.speak(sid, wav())
-        assert sum(api.service._is_heavy(k) for k in api.service.loaded()) <= 1
+        assert api.speak(sid, wav())[-1]["type"] == "done"
+        assert len(heavy()) <= 1
+
+
+def test_whole_call_by_voice(make_api):
+    api = make_api(stt_texts=["je veux annuler", "commande 1000 42, Sara Benali, code postal 20 250", "oui"])
+    sid, _ = api.start(voice=True)
+    for _ in range(2):
+        view = api.speak(sid, wav(3))[-1]["view"]
+    assert view["question"] == "confirm" and view["audit"] == []
+    view = api.speak(sid, wav())[-1]["view"]
+    assert view["order"]["status"] == "annulee" and {"stt_s", "nlu_s", "tts_s", "first_audio_s"} <= set(view["timings"])
+
+
+def test_voice_yes_is_refused_unless_the_question_was_heard(make_api):
+    api = make_api(stt_texts=["oui", "oui"])
+    sid, _ = api.start()
+    api.say(sid, "je veux annuler")
+    api.say(sid, IDENTITY)
+    url = f"/api/sessions/{sid}/audio"
+    view = api.events(api.client.post(url, content=wav()))[-1]["view"]     # l'interface n'a rien précisé
+    assert view["audit"] == [] and view["question"] == "confirm"
+    assert len(api.speak(sid, wav())[-1]["view"]["audit"]) == 1
+
+
+def test_silence_never_reaches_the_models(make_api):
+    api = make_api(stt_texts=["oui"])
+    sid, _ = api.start()
+    api.say(sid, "je veux annuler")
+    api.say(sid, IDENTITY)
+    out = io.BytesIO()
+    sf.write(out, np.zeros(16000, dtype=np.float32), 16000, format="WAV", subtype="PCM_16")
+    view = api.speak(sid, out.getvalue())[-1]["view"]
+    assert view["audit"] == [] and view["security"]["action_en_attente"] and view["transcript"] == ""
+    assert "stt" not in [kind for kind, _ in api.service.loaded()] or view["timings"].get("stt_s") is None
 
 
 def test_unexpected_error_does_not_leak(api, monkeypatch):
     sid, _ = api.start()
     with monkeypatch.context() as m:
-        m.setattr(api.service, "handle_text", lambda *a: 1 / 0)
+        m.setattr(Conversation, "turn", lambda *a: 1 / 0)
         event = api.say(sid, "bonjour")[-1]
     assert event["code"] == "internal" and "division" not in event["message"]
     assert api.say(sid, "bonjour")[-1]["type"] == "done"
@@ -208,14 +254,14 @@ def test_audio_limits(api):
 def blocked_turn(api, sid, monkeypatch):
     """Lance un tour qui attend : (fil, événement de déblocage, réponses)."""
     entered, release, out = threading.Event(), threading.Event(), []
-    original = api.service.handle_text
+    original = Conversation.turn
 
     def slow(*args):
         entered.set()
         assert release.wait(10)
         return original(*args)
 
-    monkeypatch.setattr(api.service, "handle_text", slow)
+    monkeypatch.setattr(Conversation, "turn", slow)
     thread = threading.Thread(target=lambda: out.append(api.say(sid, "je veux annuler")))
     thread.start()
     assert entered.wait(10)

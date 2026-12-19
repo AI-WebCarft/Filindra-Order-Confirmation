@@ -19,17 +19,24 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from typing import Any, AsyncIterator, Callable
 
+from agent.conversation import Conversation
+from agent.evidence import clean_transcript
+from agent.voice import Speaker, audio_problem, transcript_problem
 from api.events import Emit, ObservedLogger, stage, translate
+from voice_secretary.audio import to_mono_float32
+from voice_secretary.pipeline import PipelineResult
 from voice_secretary.registry import ModelNotAvailableError
-from voice_secretary.resources import AudioRejected, InsufficientMemory
-from voice_secretary.service import Selection, Session, VoiceSecretaryService
+from voice_secretary.resources import AudioRejected, InsufficientMemory, read_audio_file
+from voice_secretary.service import LazyModel, Selection, Session, VoiceSecretaryService
+from voice_secretary.stt.base import STTResult
+from voice_secretary.text.normalize import fold
 
 log = logging.getLogger("voice_secretary.api")
 
 MAX_SESSIONS = 8             # au-delà, l'appel le plus ancien est fermé
 IDLE_SECONDS = 30 * 60       # appel inactif fermé
 MAX_WAITING = 4              # comme l'application Gradio : au-delà, refus plutôt qu'une file sans fin
-KEPT_REPLIES = 2             # réponses vocales gardées en mémoire par appel
+KEPT_REPLIES = 2             # réponses vocales gardées en mémoire par appel (une réponse = plusieurs phrases)
 
 
 class ApiError(Exception):
@@ -44,11 +51,14 @@ class ApiError(Exception):
 class Call:
     session: Session
     selection: Selection
+    conversation: Conversation
+    voice: bool = False                                      # appel parlé : le STT est préparé entre deux tours
     last_used: float = field(default_factory=time.monotonic)
     busy: bool = False
     closing: bool = False
     view: dict[str, Any] | None = None                       # dernier état connu (reprise après une coupure)
-    replies: OrderedDict[int, bytes] = field(default_factory=OrderedDict)
+    clips: OrderedDict[int, tuple[int, bytes]] = field(default_factory=OrderedDict)   # n° de phrase → (réponse, WAV)
+    clip_count: int = 0
     reply_count: int = 0
 
     @property
@@ -82,6 +92,7 @@ class CallManager:
         self._lock = threading.Lock()
         self._worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="modeles")
         self._waiting = 0
+        self.speaker = Speaker(service)
 
     # ------------------------------------------------------------------ fil unique
     def _reserve(self) -> None:
@@ -134,7 +145,7 @@ class CallManager:
                 return
         call.session.logger.log("session_end", turn=call.session.state.turn_index)
         call.session.store.close()
-        call.replies.clear()
+        call.clips.clear()
 
     def shutdown(self) -> None:
         self._worker.shutdown(wait=True, cancel_futures=True)
@@ -143,7 +154,7 @@ class CallManager:
             self.close(call)
         self.service.release_all()
 
-    def start(self, selection: Selection) -> AsyncIterator[str]:
+    def start(self, selection: Selection, voice: bool = False) -> AsyncIterator[str]:
         self._expire()
         self._reserve()
         try:
@@ -158,13 +169,17 @@ class CallManager:
                 self._waiting -= 1
             raise
         session.logger = ObservedLogger(session.logger.path, session.logger.session_id)
-        call = Call(session, selection, busy=True)
+        call = Call(session, selection, Conversation(session, self.service.faq), voice, busy=True)
         with self._lock:
             self._calls[call.id] = call
 
         def work(emit: Emit) -> dict[str, Any]:
             emit({"type": "session", "id": call.id})
-            return self.service.start(session, selection)
+            if not self.service._is_heavy(("nlu", selection.nlu)):
+                self._prepare("nlu", selection.nlu)      # léger et toujours utile : avant les modèles lourds
+            text = call.conversation.start(selection.nlu, selection.reply_mode)
+            session.history.append({"role": "assistant", "content": text})
+            return self._speak(call, emit, None, text, [])
 
         return self._stream(call, work, opening=True)
 
@@ -181,29 +196,124 @@ class CallManager:
             call.busy = False
             raise
 
-    def text(self, call: Call, text: str) -> AsyncIterator[str]:
+    def text(self, call: Call, text: str, heard: bool = True) -> AsyncIterator[str]:
+        """Saisie au clavier : tests et secours ; même conversation que la voix."""
         self._begin(call)
 
         def work(emit: Emit) -> dict[str, Any]:
             emit(stage("understanding", "nlu", call.selection.nlu, self.service.loaded()))
-            return self.service.handle_text(call.session, text, call.selection)
+            return self._turn(call, emit, clean_transcript(text), heard, None, {}, [])
 
         return self._stream(call, work)
 
-    def audio(self, call: Call, data: bytes) -> AsyncIterator[str]:
+    def audio(self, call: Call, data: bytes, heard: bool = False) -> AsyncIterator[str]:
+        """`heard` : la dernière question a été entendue jusqu'au bout. Par défaut non : un « oui » fait alors
+        reposer la question au lieu d'exécuter l'action."""
         self._begin(call)
+        call.voice = True
 
-        def work(_emit: Emit) -> dict[str, Any]:
-            # Fichier temporaire supprimé aussitôt : la voix de la personne n'est jamais conservée.
+        def work(emit: Emit) -> dict[str, Any]:
+            # Fichier temporaire supprimé avant la transcription : la voix de la personne n'est jamais conservée.
             fd, path = tempfile.mkstemp(prefix="vs_", suffix=".audio")
             try:
                 with os.fdopen(fd, "wb") as f:
                     f.write(data)
-                return self.service.handle_audio_file(call.session, path, call.selection)
+                signal, sr = read_audio_file(path, self.service.audio_limits)
             finally:
                 os.unlink(path)
+            return self._listen(call, emit, to_mono_float32(signal), sr, heard)
 
         return self._stream(call, work)
+
+    # ------------------------------------------------------------------ un tour (fil des modèles)
+    def _listen(self, call: Call, emit: Emit, signal, sr: int, heard: bool) -> dict[str, Any]:
+        logger, turn = call.session.logger, call.session.state.turn_index + 1
+        seconds = signal.size / sr
+        logger.log("user_audio", turn=turn, duration_s=seconds, sample_rate=sr, question_heard=heard)
+        warnings: list[str] = []
+        problem = audio_problem(signal, sr)
+        if problem is None:
+            stt, t0 = LazyModel(self.service, "stt", call.selection.stt, warnings), time.perf_counter()
+            try:
+                result = stt.transcribe(signal, sr)
+            except Exception as exc:
+                logger.log("error", turn=turn, stage="stt", model=stt.name, message=str(exc))
+                raise
+            timings = {"stt_s": time.perf_counter() - t0}
+            problem = transcript_problem(result.text, seconds)
+            text = clean_transcript(result.text)
+            logger.log("stt_result", turn=turn, model=stt.name, text=result.text, normalized_text=text,
+                       latency_s=timings["stt_s"], rejected=problem)
+        else:
+            result, timings, text = STTResult("", seconds, call.selection.stt), {}, ""
+            logger.log("stt_result", turn=turn, model=None, text="", normalized_text="", latency_s=0.0, rejected=problem)
+        if problem is not None:
+            outcome = call.conversation.not_heard(problem)
+            return self._answer(call, emit, outcome, result, timings, warnings)
+        return self._turn(call, emit, text, heard, result, timings, warnings)
+
+    def _turn(self, call: Call, emit: Emit, text: str, heard: bool, stt: STTResult | None, timings: dict[str, float],
+              warnings: list[str]) -> dict[str, Any]:
+        sel = call.selection
+        nlu, generator = LazyModel(self.service, "nlu", sel.nlu, warnings), None
+        if sel.reply_mode == "generative":
+            real, _ = self.service.get_model("nlu", sel.nlu)
+            generator = nlu if hasattr(real, "generate_reply") else None
+            if generator is None:
+                warnings.append(f"Le modèle {nlu.name} ne reformule pas : réponses composées par Python.")
+        outcome = call.conversation.turn(text, nlu, heard, generator)
+        return self._answer(call, emit, outcome, stt, timings, warnings)
+
+    def _answer(self, call: Call, emit: Emit, turn, stt, timings, warnings) -> dict[str, Any]:
+        if turn.client_text:
+            call.session.history.append({"role": "user", "content": turn.client_text})
+        call.session.history.append({"role": "assistant", "content": turn.reply})
+        result = PipelineResult(stt, turn, None, None, {**timings, **turn.timings})
+        return self._speak(call, emit, result, turn.reply, warnings)
+
+    def _speak(self, call: Call, emit: Emit, result: PipelineResult | None, text: str,
+               warnings: list[str]) -> dict[str, Any]:
+        """Voix phrase par phrase : chaque phrase est annoncée dès qu'elle est prête à être jouée."""
+        session, model, stats, urls = call.session, call.selection.tts, {}, []
+        customer_id = session.state.verified_customer_id
+        customer = session.store.get_customer(customer_id) if customer_id else None
+        private = frozenset(fold(customer.full_name).split()) if customer else frozenset()
+        call.reply_count += 1
+        t0 = time.perf_counter()
+        try:
+            for clip in self.speaker.say(text, model, private, warnings, stats):
+                call.clip_count += 1
+                call.clips[call.clip_count] = (call.reply_count, wav_bytes(clip.sr, clip.audio))
+                urls.append(f"/api/sessions/{call.id}/audio/{call.clip_count}")
+                emit({"type": "audio", "url": urls[-1], "text": clip.text, "seconds": round(clip.audio.size / clip.sr, 2)})
+            session.logger.log("tts_result", turn=session.state.turn_index, model=model, latency_s=time.perf_counter() - t0,
+                               audio_duration_s=stats["audio_s"], first_audio_s=stats.get("first_audio_s"),
+                               sentences=stats["sentences"], reused=stats["reused"])
+        except Exception as exc:                  # le texte reste affiché, l'appel continue
+            session.logger.log("error", turn=session.state.turn_index, stage="tts", model=model, message=str(exc))
+            warnings.append(f"Synthèse vocale indisponible : {exc}")
+        for number in [n for n, (reply, _) in call.clips.items() if reply <= call.reply_count - KEPT_REPLIES]:
+            del call.clips[number]
+        if result is not None:
+            result.timings["tts_s"] = time.perf_counter() - t0
+            if "first_audio_s" in stats:
+                result.timings["first_audio_s"] = stats["first_audio_s"]
+        view = self.service._view(session, result, None, None, warnings, text)
+        view.pop("audio")
+        view["audio_urls"] = urls
+        view["customer"] = customer.full_name if customer else None
+        view["question"] = call.conversation.memory.question
+        view["selection"] = vars(call.selection).copy()
+        return view
+
+    def _prepare(self, kind: str, name: str) -> None:
+        """Charge un modèle à l'avance. Refus du garde-fou : le tour qui en a besoin le signalera."""
+        try:
+            self.service.get_model(kind, name)
+        except (InsufficientMemory, ModelNotAvailableError) as exc:
+            log.info("%s non préparé : %s", name, exc)
+        except Exception:
+            log.exception("Préparation impossible : %s", name)
 
     # ------------------------------------------------------------------ étapes
     def _stream(self, call: Call, work: Callable[[Emit], dict[str, Any]], opening: bool = False) -> AsyncIterator[str]:
@@ -227,7 +337,7 @@ class CallManager:
             failed = False
             call.session.logger.listener = listener
             try:
-                call.view = self._public(call, work(emit))
+                call.view = work(emit)
                 final = {"type": "done", "view": call.view}
             except Exception as exc:
                 failed = True
@@ -242,6 +352,8 @@ class CallManager:
                 self.close(call)
             emit(final)
             emit(None)
+            if call.voice and not failed and not call.closing:
+                self._prepare("stt", call.selection.stt)      # pendant que la réponse est jouée
 
         self._submit(job)
 
@@ -250,20 +362,3 @@ class CallManager:
                 yield json.dumps(message, ensure_ascii=False) + "\n"
 
         return lines()
-
-    def _public(self, call: Call, view: dict[str, Any]) -> dict[str, Any]:
-        """Vue du service, avec l'audio remplacé par une adresse et le nom du client une fois vérifié."""
-        view = dict(view)
-        audio = view.pop("audio")
-        view["audio_url"] = None
-        if audio is not None:
-            call.reply_count += 1
-            call.replies[call.reply_count] = wav_bytes(*audio)
-            while len(call.replies) > KEPT_REPLIES:
-                call.replies.popitem(last=False)
-            view["audio_url"] = f"/api/sessions/{call.id}/audio/{call.reply_count}"
-        customer_id = call.session.state.verified_customer_id
-        customer = call.session.store.get_customer(customer_id) if customer_id else None
-        view["customer"] = customer.full_name if customer else None
-        view["selection"] = vars(call.selection).copy()
-        return view

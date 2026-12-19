@@ -25,11 +25,11 @@ def main() -> None:
     import uvicorn
 
     from api import create_app
-    from voice_secretary.service import VoiceSecretaryService
+    from agent.voice import VoiceService
 
     port = int(os.environ.get("PORT", PORT))
     print(f"VoiceSecretary AI : http://{HOST}:{port}  (Ctrl+C pour arrêter)", flush=True)
-    uvicorn.run(create_app(VoiceSecretaryService()), host=HOST, port=port, ws="none", log_level="warning",
+    uvicorn.run(create_app(VoiceService()), host=HOST, port=port, ws="none", log_level="warning",
                 server_header=False, timeout_graceful_shutdown=5)
 
 

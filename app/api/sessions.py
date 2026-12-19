@@ -24,7 +24,12 @@ class Models(BaseModel):
     reply_mode: Literal["templates", "generative"] = "templates"
 
 
+class Start(Models):
+    voice: bool = False          # appel parlé : le STT est préparé pendant le message d'accueil
+
+
 class Message(BaseModel):
+    heard: bool = True           # la dernière question a été lue ou entendue jusqu'au bout
     text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
 
 
@@ -50,9 +55,9 @@ def stream(lines) -> StreamingResponse:
 
 
 @router.post("")
-async def start(models: Models, request: Request):
+async def start(models: Start, request: Request):
     calls = calls_of(request)
-    return stream(calls.start(selection_of(models, calls)))
+    return stream(calls.start(selection_of(models, calls), models.voice))
 
 
 @router.get("/{call_id}")
@@ -76,12 +81,14 @@ async def choose_models(call_id: str, models: Models, request: Request):
 @router.post("/{call_id}/text")
 async def text(call_id: str, message: Message, request: Request):
     calls = calls_of(request)
-    return stream(calls.text(calls.get(call_id), message.text))
+    return stream(calls.text(calls.get(call_id), message.text, message.heard))
 
 
 @router.post("/{call_id}/audio")
-async def audio(call_id: str, request: Request):
-    """Corps brut (WAV, FLAC, OGG ou MP3). La taille est contrôlée pendant la réception."""
+async def audio(call_id: str, request: Request, heard: bool = False):
+    """Corps brut (WAV, FLAC, OGG ou MP3). La taille est contrôlée pendant la réception.
+
+    `heard=true` seulement si la réponse précédente a été jouée en entier avant que la personne ne parle."""
     calls = calls_of(request)
     call = calls.get(call_id)
     limit, data = calls.service.audio_limits.max_bytes, bytearray()
@@ -91,12 +98,12 @@ async def audio(call_id: str, request: Request):
             raise ApiError(413, "audio", f"Fichier trop volumineux : maximum {limit / 1e6:.0f} Mo.")
     if not data:
         raise ApiError(422, "audio", "Aucun son reçu.")
-    return stream(calls.audio(call, bytes(data)))
+    return stream(calls.audio(call, bytes(data), heard))
 
 
 @router.get("/{call_id}/audio/{number}")
 async def reply_audio(call_id: str, number: int, request: Request):
-    data = calls_of(request).get(call_id).replies.get(number)
+    _, data = calls_of(request).get(call_id).clips.get(number, (0, None))
     if data is None:
         raise ApiError(404, "audio", "Cette réponse vocale n'est plus disponible.")
     return Response(data, media_type="audio/wav")

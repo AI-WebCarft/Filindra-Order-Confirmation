@@ -1,33 +1,13 @@
-# Intégration de l'interface premium
+# Application : serveur, API et assistante
 
-Branche `integration-premium`. L'application Gradio reste complète et utilisable ; `src/`, les modèles et la
-configuration ne sont pas modifiés.
-
-| Étape | Contenu | État |
-|---|---|---|
-| 1 | Interface validée enregistrée (`demo/assistant-vocal-premium.html`, référence du design) | fait |
-| 2 | Découpage en modules (`app/web/`), moteur fictif retiré | fait |
-| 3 | Serveur local et API (`app/server.py`, `app/api/`) | fait |
-| 4 | Tour vocal côté serveur : contexte, ambiguïté, confirmation, réponses composées, nombres prononcés | fait, testé sur **fichiers audio** |
-| 5 | Micro, silences, lecture, orbe et carte réels dans l'interface ; texte de confidentialité exact | fait ; appel complet réussi au microphone le 19/12/2026 |
-| 6 | Interruption réelle, écho, faux déclenchements ; événement d'interruption au journal | à faire |
-| 7 | Journal, Comparaison, Réglages, À propos | à faire |
-| 8 | Vitesse et mémoire (10 tours, puis 3 appels de suite) | à faire |
-| 9 | Vérification complète et documentation finale | à faire |
-
-**Essayé au microphone : un seul appel complet (annulation), une seule voix.** Le reste des fonctions ne l'est pas encore.
-
-## Lancer
-`.venv\Scripts\python.exe app\server.py`, puis <http://127.0.0.1:7860>. Même port que Gradio : les deux applications ne
-tournent pas ensemble. Le navigateur demande l'accès au micro au démarrage de l'appel ; un casque évite l'écho. Fermer les
-onglets inutiles : viser 2 Go de RAM libre **avant** de lancer le serveur (il en prend environ 0,25 ; Whisper exige 1,5 Go
-libres au moment de son chargement).
+Seule interface du projet. Résultats, limites et commandes de lancement : [RAPPORT_FINAL.md](RAPPORT_FINAL.md).
+Description de la page : [FRONTEND.md](FRONTEND.md).
 
 ## Interface (`app/web/`)
 | Fichier | Rôle |
 |---|---|
 | `js/engine.js` | Enchaîne écoute → serveur → voix → écoute ; erreurs et reprises |
-| `js/sound.js`, `worklet/capture.js` | Micro, lecture de la voix, sons de l'interface |
+| `js/sound.js`, `worklet/capture.js` | Micro, lecture de la voix |
 | `js/vad.js` | Début et fin de parole d'après le volume ; WAV |
 | `js/ui.js`, `js/orb.js`, `js/i18n.js` | Affichage, orbe, textes (français, anglais, arabe) |
 
@@ -41,18 +21,16 @@ libres au moment de son chargement).
 ## API
 | Point d'accès | Rôle |
 |---|---|
-| `GET /api/status` | RAM libre, modèles (disponibles, chargés, RAM exigée), choix groupés, limites |
-| `POST /api/sessions` `{stt?, nlu?, tts?, reply_mode?, voice?}` | Nouvel appel, message d'accueil (étapes) ; `voice` prépare le STT |
+| `GET /api/status` | RAM libre, modèles (disponibles, chargés, RAM exigée), deux choix, état des conseillers, limites |
+| `POST /api/sessions` `{model?, voice?}` | Nouvel appel, message d'accueil (étapes) ; `voice` prépare le STT |
 | `GET /api/sessions/{id}` | Dernier état connu, pour reprendre après une coupure |
-| `PUT /api/sessions/{id}/models` | Change les modèles pour les tours suivants |
+| `PUT /api/sessions/{id}/models` `{model}` | Change la transcription (`scratch` ou `pretrained`) pour les tours suivants |
 | `POST /api/sessions/{id}/text` `{text, heard?}` | Tour au clavier, tests et secours (étapes) |
+| `POST /api/sessions/{id}/silence` | Relance quand la personne ne dit rien (étapes) |
 | `POST /api/sessions/{id}/audio?heard=` | Tour vocal : corps brut WAV, FLAC, OGG ou MP3 (étapes) |
 | `GET /api/sessions/{id}/audio/{n}` | Une phrase en WAV (2 dernières réponses) |
 | `DELETE /api/sessions/{id}` | Raccrocher ; un tour en cours se termine d'abord |
 | `POST /api/models/release` | Décharge tous les modèles |
-| `GET /api/journal`, `GET /api/journal/{id}?details=` | Liste et détail des conversations |
-| `POST /api/compare` `{text, models}` | Comparaison des modèles de compréhension |
-| `GET /api/results` | Tableaux d'évaluation |
 
 **Étapes** : réponse en flux, une ligne JSON par étape, dans l'ordre réel du traitement :
 `session`, `stage` (`transcribing`, `understanding`, `speaking`, avec `loading` si le modèle doit être chargé),
@@ -79,7 +57,7 @@ libres au moment de son chargement).
 - Les phrases générales déjà synthétisées sont réutilisées en mémoire ; jamais celles qui contiennent un chiffre ou le nom.
 - Silence, bruit, texte inventé ou répété par Whisper : le NLU n'est pas appelé, l'assistante demande de répéter.
 
-### Essai réel de l'étape 4 (19/12/2026)
+### Historique : essai de l'étape 4 (19/12/2026, ancienne interface)
 Whisper-base, NLU scratch et MMS réels sur ce PC, garde-fou actif, **fichiers audio synthétisés par MMS** : ni micro, ni
 voix humaine. Annulation de la commande 1042 menée jusqu'à l'exécution : 6 tours vocaux, et **l'identité saisie au clavier**,
 car Whisper-base n'a jamais restitué correctement le code postal de ces voix de synthèse (20250 → « 2250 »).
@@ -87,7 +65,7 @@ car Whisper-base n'a jamais restitué correctement le code postal de ces voix de
 - « Oui » après une question annexe, puis « oui » avant la fin de la question : question reposée, aucune écriture.
 - Si la RAM manque (moins de 1,5 Go libres pour Whisper), le tour échoue avec un message clair ; l'appel reste ouvert.
 
-### Essais de l'étape 5 (19/12/2026)
+### Historique : essais de l'étape 5 (19/12/2026, ancienne interface)
 - **Page complète avec de faux modèles et un son injecté à la place du micro** : accueil, capture, détection de fin de
   phrase, carte, masquage, annulation exécutée, micro coupé, micro refusé, clavier, interruption par l'orbe, raccrocher.
 - **Vrais modèles, son injecté** : accueil dit par MMS dans la page, phrase captée et envoyée, puis Whisper refusé par le
@@ -121,11 +99,11 @@ car Whisper-base n'a jamais restitué correctement le code postal de ces voix de
 |---|---|
 | Voix de la personne | Fichier temporaire supprimé avant la transcription |
 | Voix de l'assistante | En mémoire seulement, jusqu'à la fin de l'appel ; phrases générales jusqu'à l'arrêt du serveur |
-| Transcription, proposition du modèle, demande retenue, décision, action, réponse, durées, erreurs | `logs/session_*.jsonl`, sur ce PC, sans effacement automatique |
-| Commandes modifiées | Copie en mémoire, perdue à la fin de l'appel |
+| Transcription, proposition du modèle, demande retenue, décision, action, réponse, durées, erreurs | `logs/session_*.jsonl`, sur ce PC, données personnelles masquées ; effacés après 30 jours, au démarrage |
+| Commandes modifiées | `data/orders/orders.sqlite`, sur ce PC, jusqu'à `tools/reset_orders.py --oui` |
 
 ## Choix
-- Les étapes viennent du journal de session (`ObservedLogger`) : aucune étape inventée. `src/` n'est pas modifié.
+- Les étapes viennent du journal de session (`ObservedLogger`) : aucune étape inventée.
 - Un seul fil d'exécution pour les modèles ; 4 demandes en attente au plus ; le garde-fou RAM du service s'applique tel quel.
 - 8 appels au plus, fermés après 30 minutes d'inactivité.
 - Serveur sur 127.0.0.1 seulement ; requêtes d'autres sites refusées (`Host`, `Origin`) ; scripts externes interdits (CSP).

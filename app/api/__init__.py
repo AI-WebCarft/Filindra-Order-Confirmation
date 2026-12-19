@@ -1,4 +1,4 @@
-"""API HTTP locale de l'interface premium, au-dessus de VoiceSecretaryService (inchangé)."""
+"""API HTTP locale de l'application, au-dessus de VoiceSecretaryService."""
 
 from __future__ import annotations
 

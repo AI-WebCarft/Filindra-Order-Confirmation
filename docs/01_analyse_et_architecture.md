@@ -1,5 +1,8 @@
 # AI Voice Secretary – Analyse de la vidéo de référence et architecture proposée
 
+> **Mise à jour du 19/12/2026.** Gradio a été retiré : l'interface unique est `app/server.py`. Les passages ci-dessous qui
+> en parlent sont gardés comme historique. État actuel : [RAPPORT_FINAL.md](RAPPORT_FINAL.md).
+
 > Document de travail – **version 5** (29/11/2026). Aucune ligne de code applicatif n'est écrite. L'étape 0 démarre seulement après validation explicite.
 
 ## Journal des modifications

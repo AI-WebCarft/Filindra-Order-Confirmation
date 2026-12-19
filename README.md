@@ -26,12 +26,20 @@ PyTorch s'installe en version CPU : `pip install torch==2.15.0 --index-url https
 ## Lancer la démonstration
 
 ```powershell
-.\.venv\Scripts\python.exe app\gradio_app.py
+.\.venv\Scripts\python.exe -X utf8 app\server.py
 ```
 
-Puis ouvrir <http://127.0.0.1:7860> et cliquer sur « Nouvelle conversation ». Au premier lancement, les modèles se téléchargent (≈ 1,5 Go). Il faut ≈ 4 Go de RAM libre. Identité de démonstration (fictive) : commande `1042`, `Sara Benali`, code postal `20250`.
+Puis ouvrir <http://127.0.0.1:7860>. Viser 2 Go de RAM libre. L'application fonctionne hors ligne : les modèles Whisper-base
+et MMS doivent déjà être dans le cache Hugging Face, et les modèles From Scratch dans `models/`.
+Identité de démonstration (fictive) : commande `1042`, `Sara Benali`, code postal `20250`.
 
-Sans interface : `.\.venv\Scripts\python.exe app\chat_cli.py` (conversation au clavier).
+| Configuration | Transcription | Compréhension | Voix |
+|---|---|---|---|
+| A (par défaut) | `stt-scratch` | `nlu-scratch` | `mms-tts-fra` |
+| B (référence) | `whisper-base` | `nlu-scratch` | `mms-tts-fra` |
+
+Outils internes : `tools\chat_cli.py` (conversation au clavier), `tools\journal.py` (relire un appel),
+`tools\reset_orders.py --oui` (remettre les commandes à zéro). Résultats et limites : [docs/RAPPORT_FINAL.md](docs/RAPPORT_FINAL.md).
 
 ## Structure
 
@@ -44,7 +52,7 @@ src/voice_secretary/
   orders/             commandes fictives (SQLite)
   registry.py         choix des modèles par leur nom
   logging_utils.py    journal d'événements JSONL
-app/            interface Gradio (gradio_app.py) ; interface premium en cours d'intégration (server.py, api/, web/)
+app/            application : serveur (server.py), API (api/), assistante (agent/), interface (web/)
 notebooks/      entraînements et préparation des données (Google Colab)
 evaluation/     scripts et scénarios d'évaluation
 models/         checkpoints (non versionnés)

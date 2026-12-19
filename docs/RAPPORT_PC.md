@@ -1,5 +1,8 @@
 # Adaptation au PC de démonstration – rapport des changements et des mesures
 
+> **Mise à jour du 19/12/2026.** Gradio a été retiré : l'interface unique est `app/server.py`. Les passages ci-dessous qui
+> en parlent sont gardés comme historique. État actuel : [RAPPORT_FINAL.md](RAPPORT_FINAL.md).
+
 PC : HP EliteBook 840 G4, Intel Core i7-7600U (2 cœurs / 4 threads), 8 Go de RAM (7,9 Go utilisables), SSD SATA
 Samsung 256 Go, sans GPU adapté. Branche : `adaptation-pc-modeste`.
 

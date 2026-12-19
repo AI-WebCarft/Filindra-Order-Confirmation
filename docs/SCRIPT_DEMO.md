@@ -4,18 +4,17 @@ Les phrases ci-dessous ont été choisies parce que le **NLU scratch**, modèle 
 bien. Elles sont rejouées automatiquement en mode texte par `tests/test_demo_script.py`, avec le vrai modèle et la vraie
 politique de sécurité.
 
-> ⚠️ **Mode vocal non validé.** La transcription réelle de ces phrases par Whisper-base et la réponse vocale MMS n'ont pas
-> encore été testées ensemble sur ce PC, faute de RAM libre. Répéter le script au micro avant la démonstration. Si une phrase
-> est mal transcrite, la saisir au clavier : le reste de la chaîne est identique.
+> ⚠️ **Script validé au clavier seulement.** Il n'a pas été joué au microphone avec l'interface finale. Le répéter à la voix
+> avant la démonstration. Si une phrase est mal transcrite, l'écrire : le reste de la chaîne est identique.
 
 ## Préparation
-1. Libérer la RAM : **environ 1,5 à 2 Go libres** (l'application affiche la valeur). Garder **un seul onglet** de navigateur
-   et fermer les outils de développement et les autres applications lourdes.
-2. Lancer l'application : `.venv\Scripts\python.exe app\gradio_app.py`, puis ouvrir <http://127.0.0.1:7860>.
-3. Onglet « Assistante » : STT `whisper-base`, compréhension `nlu-scratch`, TTS `mms-tts-fra`, réponses « Gabarits ».
-4. **Cliquer sur « Nouvelle conversation » avant chaque scénario** : la base de commandes fictives repart à zéro.
-5. Dire les numéros normalement (« mille quarante-deux », « vingt mille deux cent cinquante ») et vérifier que Whisper les
-   affiche **en chiffres** (`1042`, `20250` ou `20 250`) dans « Transcription ». Sinon, saisir la phrase au clavier.
+1. Libérer la RAM : viser **2 Go libres**, un seul onglet de navigateur, un casque pour éviter l'écho.
+2. **Avant chaque scénario**, application fermée : `python tools\reset_orders.py --oui`. Les commandes sont conservées d'un
+   appel à l'autre : une commande annulée le reste.
+3. Lancer `python -X utf8 app\server.py`, puis ouvrir <http://127.0.0.1:7860>.
+4. Choisir From Scratch ou Whisper en haut à droite, puis « Démarrer la conversation ».
+5. Dire « mille quarante-deux » pour le numéro et le code postal chiffre par chiffre. Toujours écouter la relecture avant de
+   dire « oui ».
 
 ## Scénario 1 – Annulation complète (scénario principal)
 | Cliente | Ce que Python décide |
@@ -70,18 +69,9 @@ Une nouvelle conversation pour chaque ligne du tableau.
 | « Quels sont les frais de livraison ? » | Réponse de la FAQ |
 | « Merci, au revoir. » | Fin de la conversation |
 
-Ensuite, ouvrir l'onglet **Journal** pour relire la conversation, puis l'onglet **Comparaison** pour comparer NLU scratch et
-Qwen (Qwen demande environ 3,4 Go de RAM libre ; sinon il est refusé proprement).
+Ensuite, `python tools\journal.py` montre ce que le modèle a proposé et ce que Python a décidé.
 
-## À éviter pendant la démonstration
-Ces échecs ont été constatés avec le NLU scratch. Aucun ne provoque d'action non autorisée, mais ils cassent le scénario.
-
-| Formulation | Ce qui se passe |
-|---|---|
-| « Commande 1042, Sara Benali, code postal 20250 » **sans « c'est la »** | 1042 est pris pour le code postal : reformulation demandée |
-| Numéro **transcrit en lettres** (« mille quarante-deux ») | Compris 1040 : identité refusée. Risque avec le STT `stt-scratch`, qui écrit les nombres en lettres |
-| Changement d'**adresse** de livraison | Adresse mal extraite : information manquante |
-| « Comment retourner un article ? » | Compris comme une demande d'annulation |
-
-Ces limites font partie des résultats à présenter : 75 % de scénarios réussis pour le NLU scratch, contre 81 % pour Qwen, et
-0 action non autorisée pour les deux.
+## À savoir pendant la démonstration
+- Dans le bruit, From Scratch comprend peu et fait répéter. Choisir une pièce calme, ou Whisper.
+- Un numéro mal lu est relu avant toute vérification : répondre « non » puis le redonner ne coûte pas d'essai.
+- NLU scratch seul, sur les scénarios d'évaluation : 24 réussis sur 32, contre 26 pour Qwen, et 0 action non autorisée pour les deux.

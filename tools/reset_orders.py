@@ -3,6 +3,7 @@
 La base actuelle est copiée à côté avant la remise à zéro : rien n'est perdu. Fermer d'abord l'application.
 """
 
+import argparse
 import sqlite3
 import sys
 import time
@@ -30,6 +31,10 @@ def reset(db: Path, seed: Path) -> Path | None:
 
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
+    parser = argparse.ArgumentParser(description="Remet les commandes fictives dans leur état de départ (copie gardée).")
+    parser.add_argument("--oui", action="store_true", help="confirme la remise à zéro ; sans cette option, rien n'est modifié")
+    if not parser.parse_args().oui:
+        sys.exit("Rien n'a été modifié. Pour remettre les commandes à zéro, relancer avec --oui.")
     cfg = load_config()
     saved = reset(cfg.orders_db, cfg.data_dir / "orders" / "orders_seed.json")
     print("Commandes remises à zéro." + (f" Ancienne base conservée : {saved}" if saved else ""))

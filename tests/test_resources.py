@@ -12,7 +12,7 @@ import soundfile as sf
 from voice_secretary import resources
 from voice_secretary.config import load_config
 from voice_secretary.resources import AudioLimits, AudioRejected, InsufficientMemory, read_audio_file
-from voice_secretary.service import Selection, VoiceSecretaryService
+from voice_secretary.service import LazyModel, Selection, VoiceSecretaryService
 from voice_secretary.stt.base import STTModel, STTResult
 from voice_secretary.tts.base import TTSModel
 from voice_secretary.nlu.base import Intent, NLUModel, NLUResult
@@ -43,7 +43,7 @@ class Heavy:
 
 def make(tmp_path, free=100.0, **res):
     base = load_config()
-    config = dataclasses.replace(base, logs_dir=tmp_path,
+    config = dataclasses.replace(base, logs_dir=tmp_path, orders_db=tmp_path / "orders.sqlite",
                                  raw={**base.raw, "resources": {**base.raw.get("resources", {}), **res}})
     made, peak = [], []
 
@@ -57,14 +57,21 @@ def make(tmp_path, free=100.0, **res):
     return svc, made, peak
 
 
+def voice_turn(svc, sel):
+    """Charge et utilise les modèles dans l'ordre d'un tour vocal."""
+    warnings = []
+    LazyModel(svc, "stt", sel.stt, warnings).transcribe(np.zeros(16000, dtype=np.float32), 16000)
+    LazyModel(svc, "nlu", sel.nlu, warnings).understand("bonjour", None)
+    LazyModel(svc, "tts", sel.tts, warnings).synthesize("bonjour")
+
+
 SEL = Selection(stt="whisper-base", nlu="qwen2.5-0.5b", tts="mms-tts-fra")
 
 
 def test_never_two_heavy_models_and_really_released(tmp_path):
     svc, made, peak = make(tmp_path)
-    s = svc.new_session()
     for _ in range(3):
-        svc.handle_audio(s, np.zeros(16000, dtype=np.float32), 16000, SEL)
+        voice_turn(svc, SEL)
     assert max(peak) == 0                                   # au moment de charger, aucun autre lourd présent
     assert len(svc.loaded()) == 1
     released = [m for m in made if id(m) in CLOSED]
@@ -80,10 +87,9 @@ def test_never_two_heavy_models_and_really_released(tmp_path):
 def test_light_model_stays_loaded(tmp_path):
     svc, made, _ = make(tmp_path)
     NAMES.clear()
-    s = svc.new_session()
     sel = Selection("whisper-base", "nlu-scratch", "mms-tts-fra")
-    svc.handle_audio(s, np.zeros(16000, dtype=np.float32), 16000, sel)
-    svc.handle_audio(s, np.zeros(16000, dtype=np.float32), 16000, sel)
+    voice_turn(svc, sel)
+    voice_turn(svc, sel)
     assert NAMES.count("nlu-scratch") == 1 and NAMES.count("whisper-base") == 2   # NLU scratch gardé
     assert ("nlu", "nlu-scratch") in svc.loaded()
 
@@ -172,27 +178,3 @@ def test_long_audio_never_decoded(tmp_path, monkeypatch):
     monkeypatch.setattr(sf, "read", lambda *a, **k: pytest.fail("décodage d'un fichier refusé"))
     with pytest.raises(AudioRejected):
         read_audio_file(p)
-
-
-def test_service_reads_audio_file_with_its_limits(tmp_path):
-    svc, _, _ = make(tmp_path)
-    s = svc.new_session()
-    v = svc.handle_audio_file(s, wav(tmp_path / "a.wav", 1.0), SEL)
-    assert v["transcript"] == "bonjour"
-    with pytest.raises(AudioRejected):
-        svc.handle_audio_file(s, wav(tmp_path / "b.wav", 31.0), SEL)
-
-
-def test_refusals_are_logged_and_state_unchanged(tmp_path):
-    """Un refus faute de RAM (STT ou NLU) apparaît dans le journal et n'ajoute pas de tour fantôme."""
-    import json
-    svc, _, _ = make(tmp_path, free=1.0)                        # STT lourd refusé, NLU scratch accepté
-    s = svc.new_session()
-    with pytest.raises(InsufficientMemory):
-        svc.handle_audio(s, np.zeros(16000, dtype=np.float32), 16000, SEL)
-    with pytest.raises(InsufficientMemory):
-        svc.handle_text(s, "bonjour", Selection("whisper-base", "qwen2.5-0.5b", "mms-tts-fra"))
-    assert s.state.turn_index == 0
-    events = [json.loads(l) for l in s.logger.path.read_text(encoding="utf-8").splitlines()]
-    errors = [(e["data"]["stage"], "RAM libre insuffisante" in e["data"]["message"]) for e in events if e["event"] == "error"]
-    assert errors == [("stt", True), ("nlu", True)]

@@ -104,6 +104,10 @@ class Clip:
     sr: int
 
 
+#: nombres généraux, identiques pour tous les clients : ces phrases peuvent être réutilisées
+_PUBLIC_NUMBERS = re.compile(r"24 heures sur 24|7 jours sur 7|9 heures(?: à 19 heures)?")
+
+
 class Speaker:
     """Synthèse phrase par phrase. Une phrase générale déjà dite (accueil, relance) n'est pas recalculée.
 
@@ -134,7 +138,7 @@ class Speaker:
                     warnings.append(warning)
                 audio, sr = tts.synthesize(speakable(sentence))
                 clip = Clip(sentence, (np.clip(audio, -1, 1) * 32767).astype(np.int16), sr)
-                if not re.search(r"\d", sentence) and not private & set(fold(sentence).split()):
+                if not re.search(r"\d", _PUBLIC_NUMBERS.sub("", sentence)) and not private & set(fold(sentence).split()):
                     self._clips[(model, sentence)] = clip
                     while len(self._clips) > self.MAX_CLIPS:
                         self._clips.popitem(last=False)

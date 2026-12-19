@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 FAMILY = {"nlu-scratch": "from scratch", "stt-scratch": "from scratch", "tts-scratch": "from scratch",
-          "qwen2.5-0.5b": "pré-entraîné", "whisper-base": "pré-entraîné", "whisper-small": "pré-entraîné",
+          "qwen2.5-0.5b": "pré-entraîné", "whisper-base": "pré-entraîné",
           "mms-tts-fra": "pré-entraîné"}
 
 

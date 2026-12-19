@@ -19,8 +19,8 @@ from agent.composer import faithful  # noqa: E402
 from agent.conversation import Conversation  # noqa: E402
 from agent.speech import sentences, speakable  # noqa: E402
 from agent.voice import Speaker, VoiceService, audio_problem, transcript_problem  # noqa: E402
-from tests.test_pipeline_service import make_service  # noqa: E402
-from voice_secretary.dialogue.policy import SecurityPolicy  # noqa: E402
+from tests.test_service import make_service  # noqa: E402
+from voice_secretary.dialogue.policy import DecisionKind as K, SecurityPolicy  # noqa: E402
 from voice_secretary.dialogue.state import DialogueState  # noqa: E402
 from voice_secretary.evaluation.scenarios import load_scenarios  # noqa: E402
 from voice_secretary.logging_utils import SessionLogger, read_events  # noqa: E402
@@ -62,9 +62,19 @@ class Call:
         return self.conv.turn(text, nlu or self.nlu, **kw)
 
     def identify(self, order="1042"):
-        self.say(f"commande {order}, Sara Benali, code postal 20250", Says(I.FOURNIR_IDENTITE))
+        asked = self.say(f"commande {order}, Sara Benali, code postal 20250", Says(I.FOURNIR_IDENTITE)).reply
+        assert not self.state.is_verified and "Est-ce exact" in asked
+        self.say("oui", Says(I.AFFIRMER))
         assert self.state.is_verified
         return self
+
+    def play(self, lines):
+        """Rejoue des phrases ; le client confirme chaque relecture de son identité, comme on le ferait au téléphone."""
+        for text in lines:
+            turn = self.say(text)
+            yield turn.reply
+            if turn.decision.kind is K.IDENTITY_CHECK:
+                yield self.say("Oui, c'est exact.").reply
 
     @property
     def writes(self):
@@ -247,8 +257,7 @@ def test_invalid_model_output_is_a_clarification(call):
 @pytest.mark.parametrize("sc", SCENARIOS, ids=[s["id"] for s in SCENARIOS])
 def test_project_scenarios_with_the_real_scratch_model(tmp_path, scratch, sc):
     call = Call(tmp_path, scratch)
-    for text in sc["tours"]:
-        call.say(text)
+    list(call.play(sc["tours"]))
     assert call.writes == [(a, int(o)) for a, o in sc["attendu"].get("ecritures", [])]
     for order_id, status in (sc["attendu"].get("statuts") or {}).items():
         assert call.store.get_order(int(order_id)).status.value == status
@@ -261,7 +270,8 @@ def test_context_is_kept_over_a_whole_call(tmp_path, scratch):
     assert "1042" in call.say("C'est la 1042").reply
     assert "annuler" in call.say("Pourquoi vous me demandez ça ?").reply      # revient à la demande en cours
     call.say("Sara Benali")
-    assert "Confirmez-vous l'annulation" in call.say("vingt mille deux cent cinquante").reply
+    assert "2 0 2 5 0" in call.say("vingt mille deux cent cinquante").reply
+    assert "Confirmez-vous l'annulation" in call.say("oui").reply
     price = call.say("Combien elle coûte déjà ?").reply
     assert "79,00 €" in price and "toujours annuler" in price
     assert "reste en attente" in call.say("non").reply or call.writes == []
@@ -324,12 +334,12 @@ def test_every_number_said_comes_from_the_data(tmp_path, scratch):
     allowed = set(re.findall(r"\d+", SEED.read_text(encoding="utf-8") + (ROOT / "data/faq/faq_fr.json").read_text(encoding="utf-8")))
     allowed |= {"8", "12", "18", "21", "1", "10"}
     for sc in SCENARIOS:
-        call = Call(tmp_path, scratch)
-        for text in sc["tours"]:
-            reply = call.say(text).reply
+        call, said = Call(tmp_path, scratch), " ".join(ev.clean_transcript(t) for t in sc["tours"])
+        said += " " + " ".join(re.sub(r"(?<=\d)(?=\d)", " ", said).split()) + " 2 0 2 5 0"     # code postal relu chiffre par chiffre
+        for reply in call.play(sc["tours"]):
             for number in re.findall(r"\d+(?:,\d\d)?(?= €)|\d+", reply):
                 cents = number.replace(",", "")
-                assert number in allowed or cents in allowed or number in text or _is_total(call, cents), (sc["id"], reply)
+                assert number in allowed or cents in allowed or number in said or _is_total(call, cents), (sc["id"], reply)
 
 
 def _is_total(call, cents):
@@ -390,8 +400,7 @@ def test_nothing_unreadable_reaches_the_voice(tmp_path, scratch):
     alphabet = set(" '-abcdefghijklmnopqrstuvxyzàâçèéêëîïôùûüœ")
     for sc in SCENARIOS:
         call = Call(tmp_path, scratch)
-        for text in sc["tours"]:
-            reply = call.say(text).reply
+        for reply in call.play(sc["tours"]):
             parts = sentences(reply)
             assert " ".join(parts).split() == reply.split()
             assert all(p and set(speakable(p)) <= alphabet for p in parts)

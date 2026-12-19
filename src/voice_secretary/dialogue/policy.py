@@ -9,6 +9,7 @@
 Contrôles, dans l'ordre, à chaque tour :
 1. format (schéma strict des slots)      4. changement demandé valide
 2. identité (n° + nom + code postal)     5. confirmation explicite (« oui » au tour suivant)
+   relue puis confirmée par le client
 3. statut (matrice de transitions)       6. traçabilité (journal d'audit du stockage)
 
 La formulation des réponses (gabarits, Qwen) arrive à l'étape 2 : ici, uniquement des décisions.
@@ -39,6 +40,8 @@ class DecisionKind(str, Enum):
     FAQ_UNKNOWN = "faq_inconnue"
     ASK_REPHRASE = "reformuler"                    # proposition du modèle invalide (contrôle 1)
     ASK_IDENTITY = "demander_identite"             # contrôle 2 : informations manquantes
+    IDENTITY_CHECK = "identite_a_confirmer"        # les 3 informations sont relues ; rien n'est encore vérifié
+    IDENTITY_CORRECTION = "identite_a_corriger"    # le client dit que la relecture est inexacte
     IDENTITY_FAILED = "identite_refusee"
     IDENTITY_VERIFIED = "identite_verifiee"
     LOCKED = "verrouille"                          # 3 échecs d'identité
@@ -171,6 +174,15 @@ class SecurityPolicy:
                 self._collect_identity(_valid_slots(proposal, exclude=exc.slot), state)
             return Decision(DecisionKind.ASK_REPHRASE, {"slot": exc.slot.value, "raison": exc.reason})
 
+        # Contrôle 2 : réponse à la relecture de l'identité. Rien n'est comparé à la base avant ce « oui » : une erreur
+        # de transcription ne coûte donc aucun essai, et la relecture ne révèle rien à un fraudeur.
+        if state.identity_review is not None and not state.is_verified and not state.is_locked:
+            if proposal.intent is Intent.AFFIRMER:
+                return self._verify_reviewed(state)
+            if proposal.intent is Intent.NIER:
+                state.identity_review = None
+                return Decision(DecisionKind.IDENTITY_CORRECTION)
+
         # Contrôle 5 : une action en attente n'est exécutée que sur un « oui » au tour suivant.
         abandoned = False
         if state.pending_action is not None:
@@ -214,49 +226,90 @@ class SecurityPolicy:
         if state.is_verified:
             return Decision(DecisionKind.IDENTITY_VERIFIED, {"deja_verifie": True})
         self._collect_identity(slots, state)
-        result = self._try_verify(state)
-        if result is not None and result.kind is DecisionKind.IDENTITY_VERIFIED and state.deferred_request:
-            deferred = state.deferred_request
-            state.deferred_request = None
-            follow = self._handle_order_request(deferred, normalize_slots(deferred), state)
-            return Decision(follow.kind, follow.data, identity_verified_now=True)
-        if result is not None:
-            return result
-        return Decision(DecisionKind.ASK_IDENTITY, {"manquants": self._missing_identity(state)})
+        return self._review(state)
+
+    def correct_identity(self, fields: list[str], state: DialogueState) -> Decision:
+        """Le client dit que ces informations sont mal notées : elles seules sont oubliées, puis redemandées."""
+        if state.is_locked:
+            return Decision(DecisionKind.LOCKED)
+        if state.is_verified:
+            return Decision(DecisionKind.IDENTITY_VERIFIED, {"deja_verifie": True})
+        state.identity_review = None
+        for name in fields:
+            state.identity_slots.pop(name, None)
+        return self._review(state)
 
     @staticmethod
     def _collect_identity(slots: dict[SlotType, str], state: DialogueState) -> None:
         for s in _IDENTITY_SLOTS:
-            if s in slots:
+            if s in slots and state.identity_slots.get(s.value) != slots[s]:
                 state.identity_slots[s.value] = slots[s]
+                state.identity_review = None          # valeur changée : l'ancienne relecture ne vaut plus
 
     @staticmethod
     def _missing_identity(state: DialogueState) -> list[str]:
         return [s.value for s in _IDENTITY_SLOTS if s.value not in state.identity_slots]
 
-    def _try_verify(self, state: DialogueState) -> Decision | None:
-        """Vérifie si les 3 informations sont réunies ; None sinon. Ne révèle jamais quel champ est faux."""
-        if self._missing_identity(state):
-            return None
+    @classmethod
+    def _identity_key(cls, ids: dict[str, str]) -> tuple[str, ...]:
+        """Même identité à l'orthographe près : la confirmer deux fois ne compte qu'une fois."""
+        return (ids[SlotType.NUMERO_COMMANDE.value], cls._name_key(ids[SlotType.NOM.value]),
+                ids[SlotType.CODE_POSTAL.value])
+
+    def _review(self, state: DialogueState) -> Decision:
+        """Demande ce qui manque, sinon relit les 3 informations. Ne consulte jamais la base."""
+        missing = self._missing_identity(state)
+        if missing:
+            return Decision(DecisionKind.ASK_IDENTITY, {"manquants": missing})
+        key = self._identity_key(state.identity_slots)
+        if key in state.refuted_identities:
+            state.identity_review = None
+            return self._failed(state, repeated=True)
+        state.identity_review = key
+        return Decision(DecisionKind.IDENTITY_CHECK, dict(state.identity_slots))
+
+    @staticmethod
+    def _failed(state: DialogueState, repeated: bool = False) -> Decision:
+        return Decision(DecisionKind.IDENTITY_FAILED, {
+            "essais_restants": MAX_VERIFICATION_FAILURES - state.verification_failures,
+            **({"deja_refusee": True} if repeated else {})})
+
+    def _verify_reviewed(self, state: DialogueState) -> Decision:
+        """Compare à la base l'identité relue ET confirmée. Ne révèle jamais quel champ est faux."""
+        reviewed, state.identity_review = state.identity_review, None
+        if self._missing_identity(state) or self._identity_key(state.identity_slots) != reviewed:
+            return self._review(state)                        # une valeur a changé depuis la relecture
         ids = state.identity_slots
-        order = self.store.get_order(int(ids[SlotType.NUMERO_COMMANDE.value]))
+        order_id = int(ids[SlotType.NUMERO_COMMANDE.value])
+        if self.store.identity_locked(order_id):              # échecs d'appels précédents : raccrocher ne suffit pas
+            state.locked_order, state.deferred_request = True, None
+            return Decision(DecisionKind.LOCKED)
+        order = self.store.get_order(order_id)
         customer = self.store.get_customer(order.customer_id) if order else None
         ok = (
             customer is not None
             and customer.postal_code == ids[SlotType.CODE_POSTAL.value]
             and self._name_matches(ids[SlotType.NOM.value], customer.first_name, customer.last_name)
         )
-        state.identity_slots = {}
         if not ok:
+            state.refuted_identities.append(reviewed)
             state.verification_failures += 1
+            self.store.record_identity_failure(order_id)
             if state.is_locked:
-                state.deferred_request = None
+                state.deferred_request, state.identity_slots = None, {}
                 return Decision(DecisionKind.LOCKED)
-            return Decision(DecisionKind.IDENTITY_FAILED,
-                            {"essais_restants": MAX_VERIFICATION_FAILURES - state.verification_failures})
+            return self._failed(state)                        # les valeurs sont gardées : le client n'en corrige qu'une
+        self.store.clear_identity_failures(order_id)
+        state.identity_slots = {}
         state.verified_customer_id = customer.customer_id
         state.current_order_id = order.order_id
-        return Decision(DecisionKind.IDENTITY_VERIFIED, {"prenom": customer.first_name}, identity_verified_now=True)
+        deferred, state.deferred_request = state.deferred_request, None
+        if deferred is None:
+            return Decision(DecisionKind.IDENTITY_VERIFIED, {"prenom": customer.first_name}, identity_verified_now=True)
+        # Le numéro a pu être corrigé depuis la demande : c'est le numéro confirmé qui compte.
+        slots = {**normalize_slots(deferred), SlotType.NUMERO_COMMANDE: str(order.order_id)}
+        follow = self._handle_order_request(deferred, slots, state)
+        return Decision(follow.kind, follow.data, identity_verified_now=True)
 
     @staticmethod
     def _name_key(text: str) -> str:
@@ -283,19 +336,9 @@ class SecurityPolicy:
         if not state.is_verified:
             # informations d'identité éventuellement données dans la même phrase
             self._collect_identity(slots, state)
-            result = self._try_verify(state)
-            if result is None:
-                state.deferred_request = proposal
-                return Decision(DecisionKind.ASK_IDENTITY, {"manquants": self._missing_identity(state)})
-            if result.kind is not DecisionKind.IDENTITY_VERIFIED:
-                state.deferred_request = proposal if not state.is_locked else None
-                return result
-            verified_now = True
-        else:
-            verified_now = False
-
-        decision = self._order_decision(proposal.intent, slots, state)
-        return Decision(decision.kind, decision.data, identity_verified_now=verified_now)
+            state.deferred_request = proposal
+            return self._review(state)
+        return self._order_decision(proposal.intent, slots, state)
 
     def _resolve_owned_order(self, slots: dict[SlotType, str], state: DialogueState) -> Order | Decision:
         if SlotType.NUMERO_COMMANDE in slots:

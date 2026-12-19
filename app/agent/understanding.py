@@ -43,7 +43,7 @@ class Memory:
     asked_action: OrderAction | None = None      # action dont la confirmation vient d'être demandée
     need: dict[str, Any] | None = None           # ce qui manque pour la modification en cours
     offer: NLUResult | None = None               # demande proposée : « Souhaitez-vous annuler… ? »
-    question: str | None = None                  # dernière question : confirm, offer, identity, info, else
+    question: str | None = None                  # dernière question : confirm, offer, identity, identity_check, info, else
     expected: list[str] = field(default_factory=list)
     partial: dict[S, str] = field(default_factory=dict)   # modification en cours de précision
     focus: str | None = None                     # question précise à traiter une fois l'identité vérifiée
@@ -51,7 +51,9 @@ class Memory:
     last_reply: str = ""
     last_decision: Decision | None = None
     voice: bool = False                          # le client a parlé au micro pendant cet appel
-    misses: int = 0                              # incompréhensions de suite
+    misses: int = 0                              # incompréhensions de suite : jamais un essai de sécurité
+    silences: int = 0                            # relances de suite restées sans réponse
+    tries: Counter = field(default_factory=Counter)     # fois où chaque information d'identité a été redemandée
     used: Counter = field(default_factory=Counter)
     known_order: int | None = None               # commande déjà décrite au client
 
@@ -65,6 +67,7 @@ class Reading:
     carry: NLUResult | None = None
     notes: list[str] = field(default_factory=list)      # corrections apportées au modèle, pour le journal
     drop_deferred: bool = False                  # le client renonce à la demande mise de côté
+    correct: list[str] = field(default_factory=list)    # informations d'identité que le client dit mal notées
 
 
 ACTION_INTENTS = {I.ANNULER_COMMANDE, I.CONFIRMER_COMMANDE, I.MODIFIER_COMMANDE}
@@ -78,7 +81,18 @@ _ACTION_WORDS = {
 _CANCEL = re.compile(r"\b(annul\w*|supprim\w* (?:ma|la|cette) commande|(?:ne |n en )?(?:en )?veux plus)\b")
 _CONFIRM = re.compile(r"\b(confirm\w*|valid\w*)\b")
 _MODIFY = re.compile(r"\b(chang\w*(?! d avis)|modif\w*|remplac\w*|deplac\w*|decal\w*|(?<!vous )livrez|livree? (?:le|l|en|plutot)|quantite|"
-                     r"au lieu|nouvelle adresse|mettez|passez)\b")
+                     r"au lieu|nouvelle adresse|mettez|passez(?= (?:la |le |l |de |a |au |en |du )?(?:quantite|creneau|adresse|livraison|\d|un|deux|trois|quatre|cinq|matin|soir|apres)))\b")
+#: « passez-moi un humain », « je voudrais parler à quelqu'un », « contacter le service client »
+_PERSON = r"(?:conseill\w+|humains?|vraie personne|une personne|quelqu un|un responsable|un agent|operat\w+|service client\w*)"
+_HUMAN = re.compile(rf"\b(?:parl\w*|pass\w*|joindre|contact\w*|appel\w*|transfer\w*|relation|voudrais|veux|souhait\w*|besoin|avoir|"
+                    rf"mettez|aide\w*)\b.*\b{_PERSON}\b|^(?:un |une |le )?{_PERSON}(?: s il vous plait)?$")
+#: « êtes-vous disponible la nuit ? », « jusqu'à quelle heure peut-on appeler ? »
+_AVAILABLE = re.compile(r"\b(?:etes vous|vous etes|es tu|tu es) (?:disponible|ouvert|la )|\bdisponibles? (?:quand|24|la nuit|le|a quelle)|"
+                        r"\b24 ?(?:h|heures)(?: sur)? 24\b|\b7 jours sur 7\b")
+#: le client conteste ce qui vient d'être relu
+_WRONG = re.compile(r"\b(?:faux|fausse|incorrecte?|inexacte?|erreur|trompee?s?|mauvais\w*|corrig\w*|mal (?:note|compris|entendu)\w*|"
+                    r"pas (?:bon|bonne|exacte?|correcte?|ca|juste|le bon|la bonne|mon|ma))\b")
+_FIELDS = (("numero_commande", r"\b(?:numero|commande)\b"), ("nom", r"\b(?:nom|prenom)\b"), ("code_postal", r"\b(?:code|postal|postale)\b"))
 #: « pas la peine d'annuler », « n'annulez pas », « surtout ne changez rien »
 _NOT_BEFORE = r"\b(?:pas|jamais|inutile|sans|surtout ne|(?<!veux )plus)\b(?:\s+\w+){0,3}\s+"
 _NEGATED = {
@@ -117,6 +131,7 @@ _TALK = (
     ("recapitulatif", r"recapitul|resum|qu avez vous fait|ou en (?:est on|sommes nous)|"
                       r"est ce (?:que c est )?(?:bien )?(?:fait|pris en compte)|c est (?:bien )?(?:fait|annule|pris en compte)$"),
     ("aide", r"(?:que|qu est ce que) (?:pouvez vous|peux tu|vous pouvez|tu peux|savez vous)|a quoi (?:servez|sers)|comment pouvez vous m aider"),
+    ("disponibilite", _AVAILABLE.pattern),
     ("identite", r"\b(?:qui etes vous|un robot|une machine|une vraie personne|etes vous humain\w*|intelligence artificielle)\b"),
 )
 
@@ -161,13 +176,18 @@ def interpret(text: str, raw: NLUResult, state: DialogueState, memory: Memory, o
         return Reading(decision=clarify("intention_incertaine", intention=intent.value), notes=notes,
                        offer=NLUResult(intent, slots, name))
 
+    wanted = _actions(f, text)
+    if _HUMAN.search(f) and not re.search(r"\b(?:etes vous|vous etes)\b", f):                                    # avant tout le reste : jamais une modification de commande
+        wanted.discard(I.MODIFIER_COMMANDE)
+        wanted = {i for i in wanted if not _NEGATED[i].search(f)}
+        intent = next(iter(wanted)) if len(wanted) == 1 else None
+        return Reading(decision=inform("conseiller"), notes=notes, offer=NLUResult(intent, {}, name) if intent else None)
     talk = _topic(_TALK, f)
     if talk and not (talk == "recapitulatif" and state.pending_action):
         return Reading(decision=inform(talk), notes=notes)
     if re.search(r"^(?:mais |et )?pourquoi\b", f) and len(f.split()) <= 6:
         return Reading(decision=inform("pourquoi"), notes=notes)
 
-    wanted = _actions(f, text)
     products = [i.product for i in order.items] if order else []
     change = _modification(text, f, raw, memory, products, bool(wanted & {I.MODIFIER_COMMANDE}))
 
@@ -194,6 +214,8 @@ def interpret(text: str, raw: NLUResult, state: DialogueState, memory: Memory, o
             return ask("confirmation_incertaine")          # « oui je confirme l'annulation » pour un changement de créneau
         if change and ev.mentions_yes(text):
             notes.append("accord accompagné d'un changement : nouvelle demande")
+    elif _reviewing(state) and (found := _identity_answer(text, f, raw, state, memory, result, ask, notes, heard)):
+        return found
     elif memory.offer is not None and memory.question == "offer":
         if ev.is_yes(text, frozenset().union(*_ACTION_WORDS.values())):
             notes.append("le client accepte la demande proposée")
@@ -272,8 +294,6 @@ def interpret(text: str, raw: NLUResult, state: DialogueState, memory: Memory, o
             return result(I.QUESTION_FAQ, {S.SUJET: raw.slots[S.SUJET] if entry else question})
         if raw.intent in ACTION_INTENTS | {I.QUESTION_FAQ}:
             return result(I.QUESTION_FAQ, {S.SUJET: question})  # la FAQ ne connaît pas la réponse : on le dit
-    if re.search(r"\b(?:conseiller\w*|humain|une personne|quelqu un|responsable)\b", f) and not wanted:
-        return result(I.QUESTION_FAQ, {S.SUJET: "joindre un conseiller"})
     if topic in ("statut", "autres") and not wanted and not change:
         return result(I.STATUT_COMMANDE, slots, focus=topic)
 
@@ -326,6 +346,31 @@ def interpret(text: str, raw: NLUResult, state: DialogueState, memory: Memory, o
     if raw.intent is I.HORS_SUJET and memory.expected and not ev.is_question(text) and len(f.split()) <= 3:
         return ask("non_compris", attendu=memory.expected)
     return result(raw.intent, {**slots, **({S.SUJET: raw.slots[S.SUJET]} if S.SUJET in raw.slots else {})})
+
+
+def _reviewing(state: DialogueState) -> bool:
+    """Les trois informations sont notées : il reste à les faire confirmer, ou corriger."""
+    return not state.is_verified and not state.is_locked and len(state.identity_slots) == 3
+
+
+def _identity_answer(text, f, raw, state, memory, result, ask, notes, heard) -> Reading | None:
+    """Réponse à la relecture de l'identité ; None : la phrase parle d'autre chose ou donne une nouvelle valeur."""
+    who = ev.identity(text, raw.slots.get(S.NOM), list(memory.expected))
+    gives = bool(who.order or who.postal or who.name or who.unreadable)
+    named = [field for field, pattern in _FIELDS if re.search(pattern, f)]
+    if ev.is_yes(text, frozenset("correct correcte juste commande nom code postal numero ces informations sont".split())):
+        if memory.question != "identity_check" or state.identity_review is None:
+            return result(I.FOURNIR_IDENTITE)               # rien n'a été relu à cet instant : on relit d'abord
+        return result(I.AFFIRMER) if heard else ask("question_non_entendue")
+    if gives or ev.is_question(text):
+        return None
+    denied = ev.is_no(text) or _WRONG.search(f) or raw.intent is I.NIER
+    if named and (denied or memory.question in ("identity", "identity_check")):
+        notes.append(f"information à corriger selon le client : {', '.join(named)}")
+        return Reading(correct=named, notes=notes)
+    if denied:
+        return result(I.NIER) if state.identity_review is not None else ask("identite_a_preciser")
+    return None
 
 
 def _actions(f: str, text: str) -> set[I]:

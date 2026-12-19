@@ -2,7 +2,7 @@
 
 Chaque modèle est désigné par un nom court (ex. "whisper-base") et une cible
 "module:Classe" importée seulement à la création. Cela permet de :
-- choisir les modèles depuis la configuration ou l'interface Gradio ;
+- choisir les modèles depuis la configuration ou l'interface ;
 - tester un modèle seul sans charger les bibliothèques lourdes des autres ;
 - déclarer dès maintenant les modèles prévus aux étapes suivantes.
 """
@@ -37,6 +37,7 @@ class ModelNotAvailableError(LookupError):
     """Modèle inconnu, ou déclaré mais pas encore implémenté."""
 
 
+# Transcription : exactement DEUX modèles, un par famille (contribution « from scratch » et référence préentraînée).
 # Modèles prévus par l'architecture (§2.6). Les implémentations arrivent aux étapes indiquées.
 _SPECS: dict[tuple[str, str], ModelSpec] = {}
 
@@ -48,8 +49,6 @@ def _declare(spec: ModelSpec) -> None:
 for _spec in (
     ModelSpec("whisper-base", "stt", "voice_secretary.stt.whisper_stt:WhisperSTT", "pretrained", 3,
               "openai/whisper-base – référence STT", 0.7),
-    ModelSpec("whisper-small", "stt", "voice_secretary.stt.whisper_stt:WhisperSTT", "pretrained", 3,
-              "openai/whisper-small – option si le GPU le permet", 1.5),
     ModelSpec("stt-scratch", "stt", "voice_secretary.stt.scratch_stt:ScratchSTT", "scratch", 7,
               "CNN + BiLSTM + CTC entraîné de zéro", 0.25),
     ModelSpec("qwen2.5-0.5b", "nlu", "voice_secretary.nlu.qwen_nlu:QwenNLU", "pretrained", 2,

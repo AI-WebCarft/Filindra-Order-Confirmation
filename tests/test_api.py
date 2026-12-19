@@ -18,7 +18,7 @@ sys.path.insert(0, str(ROOT / "app"))
 from agent.conversation import Conversation  # noqa: E402
 from agent.voice import VoiceService  # noqa: E402
 from api import calls as calls_module, create_app  # noqa: E402
-from tests.test_pipeline_service import make_service  # noqa: E402
+from tests.test_service import make_service  # noqa: E402
 
 LOCAL = "http://127.0.0.1:7860"
 IDENTITY = "commande 1042, Sara Benali, 20250"
@@ -44,6 +44,12 @@ class Api:
 
     def say(self, sid, text):
         return self.events(self.client.post(f"/api/sessions/{sid}/text", json={"text": text}))
+
+    def identify(self, sid, text=IDENTITY):
+        """Donne l'identité puis confirme la relecture."""
+        read = self.say(sid, text)
+        assert read[-1]["view"]["question"] == "identity_check" and read[-1]["view"]["customer"] is None
+        return self.say(sid, "oui")
 
     def speak(self, sid, data, heard=True):
         return self.events(self.client.post(f"/api/sessions/{sid}/audio?heard={str(heard).lower()}", content=data,
@@ -86,7 +92,7 @@ def test_full_cancellation_by_text(api):
     assert kinds(events) == ["stage:understanding", "proposal", "decision", "reply", "stage:speaking", "card", "done"]
     assert events[2]["kind"] == "demander_identite"
 
-    view = api.say(sid, IDENTITY)[-1]["view"]
+    view = api.identify(sid)[-1]["view"]
     assert view["customer"] == "Sara Benali" and view["order"]["status"] == "en_attente"
     assert view["security"]["action_en_attente"]["action"] == "annuler" and view["audit"] == []
 
@@ -99,7 +105,7 @@ def test_full_cancellation_by_text(api):
 def test_nothing_is_written_without_confirmation(api):
     sid, _ = api.start()
     api.say(sid, "je veux annuler")
-    api.say(sid, IDENTITY)
+    api.identify(sid)
     view = api.say(sid, "je ne sais pas")[-1]["view"]
     assert view["order"]["status"] == "en_attente" and view["audit"] == []
 
@@ -110,7 +116,9 @@ def test_card_says_only_what_the_server_knows(api):
     first = cards("je veux annuler la commande 1042")
     assert first["request"] == {"action": "annuler", "status": "pending"} and first["order"] == {"id": "1042"}
     assert first["client"] is None and first["status"] is None and first["identity"] == "pending"
-    asked = cards(IDENTITY)
+    read = cards(IDENTITY)
+    assert read["identity"] == "review" and read["client"] is None and read["status"] is None       # rien n'est vérifié
+    asked = cards("oui")
     assert asked["request"] == {"action": "annuler", "status": "confirm"} and asked["identity"] == "verified"
     assert asked["order"] == {"id": "1042", "products": ["Casque audio"], "total_cents": 7900}
     assert asked["status"] == "en_attente" and asked["executed"] == []
@@ -172,12 +180,30 @@ def test_tts_failure_keeps_the_text(make_api):
     assert events[-1]["type"] == "done" and view["audio_urls"] == [] and view["reply"] and view["warnings"]
 
 
+@pytest.mark.parametrize("model, stt", [("scratch", "stt-scratch"), ("pretrained", "whisper-base")])
+def test_two_configurations_differ_only_by_transcription(make_api, model, stt):
+    api = make_api(stt_texts=["bonjour"])
+    sid, events = api.start(model=model)
+    assert events[-1]["view"]["selection"] == {"stt": stt, "nlu": "nlu-scratch", "tts": "mms-tts-fra",
+                                               "reply_mode": "templates"}
+    assert next(e for e in api.speak(sid, wav()) if e["type"] == "transcript")["model"] == "fake-stt"
+    assert ("stt", stt) in api.service.loaded()
+
+
+def test_scratch_is_the_default_and_there_is_no_third_choice(api):
+    assert api.start()[1][-1]["view"]["selection"]["stt"] == "stt-scratch"
+    for body in ({"model": "recommended"}, {"stt": "whisper-base"}, {"nlu": "qwen2.5-0.5b"}):
+        assert api.client.post("/api/sessions", json=body).status_code == 422
+    status = api.client.get("/api/status").json()
+    assert sorted(status["configurations"]) == ["pretrained", "scratch"] and status["default"] == "scratch"
+    assert len({(c["nlu"], c["tts"]) for c in status["configurations"].values()}) == 1
+    assert "recommend" not in json.dumps(status).lower()
+
+
 def test_models_change_between_turns(api):
-    sid, events = api.start()
-    assert events[-1]["view"]["selection"]["nlu"] == "nlu-scratch"
-    assert api.client.put(f"/api/sessions/{sid}/models", json={"nlu": "qwen2.5-0.5b"}).status_code == 200
-    assert api.say(sid, "bonjour")[0]["model"] == "qwen2.5-0.5b"
-    assert api.client.put(f"/api/sessions/{sid}/models", json={"nlu": "../x"}).status_code == 422
+    sid, _ = api.start(model="scratch")
+    assert api.client.put(f"/api/sessions/{sid}/models", json={"model": "pretrained"}).json()["stt"] == "whisper-base"
+    assert api.client.put(f"/api/sessions/{sid}/models", json={"model": "../x"}).status_code == 422
 
 
 # ---------------------------------------------------------------------- erreurs et RAM
@@ -209,9 +235,9 @@ def test_heavy_models_alternate_without_enough_memory(make_api):
 
 
 def test_whole_call_by_voice(make_api):
-    api = make_api(stt_texts=["je veux annuler", "commande 1000 42, Sara Benali, code postal 20 250", "oui"])
+    api = make_api(stt_texts=["je veux annuler", "commande 1000 42, Sara Benali, code postal 20 250", "oui", "oui"])
     sid, _ = api.start(voice=True)
-    for _ in range(2):
+    for _ in range(3):
         view = api.speak(sid, wav(3))[-1]["view"]
     assert view["question"] == "confirm" and view["audit"] == []
     view = api.speak(sid, wav())[-1]["view"]
@@ -222,7 +248,7 @@ def test_voice_yes_is_refused_unless_the_question_was_heard(make_api):
     api = make_api(stt_texts=["oui", "oui"])
     sid, _ = api.start()
     api.say(sid, "je veux annuler")
-    api.say(sid, IDENTITY)
+    api.identify(sid)
     url = f"/api/sessions/{sid}/audio"
     view = api.events(api.client.post(url, content=wav()))[-1]["view"]     # l'interface n'a rien précisé
     assert view["audit"] == [] and view["question"] == "confirm"
@@ -233,7 +259,7 @@ def test_silence_never_reaches_the_models(make_api):
     api = make_api(stt_texts=["oui"])
     sid, _ = api.start()
     api.say(sid, "je veux annuler")
-    api.say(sid, IDENTITY)
+    api.identify(sid)
     out = io.BytesIO()
     sf.write(out, np.zeros(16000, dtype=np.float32), 16000, format="WAV", subtype="PCM_16")
     view = api.speak(sid, out.getvalue())[-1]["view"]
@@ -334,46 +360,27 @@ def test_calls_are_capped_and_expire(api, monkeypatch):
 def test_two_calls_do_not_share_anything(api):
     a, b = api.start()[0], api.start()[0]
     api.say(a, "je veux annuler")
-    assert api.say(a, IDENTITY)[-1]["view"]["customer"] == "Sara Benali"
+    assert api.identify(a)[-1]["view"]["customer"] == "Sara Benali"
     assert api.say(b, "oui")[-1]["view"]["customer"] is None
 
 
-# ---------------------------------------------------------------------- journal, comparaison, état
-def test_journal_matches_the_conversation(api):
+# ---------------------------------------------------------------------- journal et état
+def test_internal_tools_are_not_served_to_the_client(api):
+    for path in ("/api/journal", "/api/journal/x", "/api/results", "/api/compare"):
+        assert api.client.get(path).status_code == 404
+
+
+def test_journal_keeps_decisions_but_not_the_identity(api, tmp_path):
     sid, _ = api.start()
     api.say(sid, "je veux annuler")
+    api.identify(sid)
+    api.say(sid, "oui")
+    [path] = tmp_path.glob("session_*.jsonl")
+    assert "Benali" in path.read_text(encoding="utf-8")                  # pendant l'appel
     api.client.delete(f"/api/sessions/{sid}")
-    assert [s["id"] for s in api.client.get("/api/journal").json()] == [sid]
-    log = api.client.get(f"/api/journal/{sid}").json()
-    assert log["summary"]["tours_client"] == 1 and log["events"][-1]["event"] == "session_end"
-    assert len(log["table"]["rows"][0]) == len(log["table"]["headers"])
-    brief = api.client.get(f"/api/journal/{sid}", params={"details": False}).json()
-    assert len(brief["messages"]) < len(log["messages"])
-
-
-@pytest.mark.parametrize("name", ["inconnu", "..%2F..%2Fconfigs%2Fconfig", "..%5C..%5CREADME"])
-def test_journal_never_builds_a_path(api, name):
-    assert api.client.get(f"/api/journal/{name}").status_code == 404
-
-
-def test_comparison_and_results(api):
-    rows = api.client.post("/api/compare", json={"text": "je veux annuler", "models": ["nlu-scratch"]}).json()["rows"]
-    assert rows[0]["intention"] == "annuler_commande" and rows[0]["decision_python"] == "demander_identite"
-    assert api.client.post("/api/compare", json={"text": "x", "models": ["inconnu"]}).status_code == 422
-    tables = api.client.get("/api/results").json()
-    assert tables["nlu"]["rows"] and tables["e2e"]["rows"]
-    for table in tables.values():
-        assert all(len(row) == len(table["headers"]) for row in table["rows"])
-
-
-def test_status_is_honest_about_models(api):
-    status = api.client.get("/api/status").json()
-    tts = {m["name"]: m for m in status["models"]["tts"]}
-    assert tts["tts-scratch"]["available"] is False
-    assert status["presets"]["scratch"]["tts"] == "mms-tts-fra"
-    assert "tts" in status["presets"]["scratch"]["substituted"]
-    assert tts["mms-tts-fra"]["required_gb"] == 1.3
-    assert status["loaded"] == [] and status["limits"]["audio_seconds"] == 30
+    log = path.read_text(encoding="utf-8")
+    assert not any(x in log for x in ("Benali", "Sara", "20250", "2 0 2 5 0"))
+    assert "[nom]" in log and "[code postal]" in log and '"action_executee"' in log and "1042" in log
 
 
 def test_release_unloads_everything(api):
@@ -386,7 +393,7 @@ def test_release_unloads_everything(api):
 @pytest.mark.parametrize("headers", [{"origin": "https://example.com"}, {"origin": "null"},
                                      {"origin": "http://127.0.0.1:9999"}, {"host": "evil.test:7860"}])
 def test_other_sites_are_refused(api, headers):
-    assert api.client.get("/api/journal", headers=headers).status_code == 403
+    assert api.client.get("/api/status", headers=headers).status_code == 403
     assert api.client.post("/api/sessions", json={}, headers=headers).status_code == 403
     assert api.calls.count() == 0
 

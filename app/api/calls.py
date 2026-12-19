@@ -25,10 +25,9 @@ from agent.voice import NameHints, Speaker, audio_problem, transcript_problem
 from api.card import card
 from api.events import Emit, ObservedLogger, stage, translate
 from voice_secretary.audio import to_mono_float32
-from voice_secretary.pipeline import PipelineResult
 from voice_secretary.registry import ModelNotAvailableError
 from voice_secretary.resources import AudioRejected, InsufficientMemory, read_audio_file
-from voice_secretary.service import LazyModel, Selection, Session, VoiceSecretaryService
+from voice_secretary.service import LazyModel, Selection, Session, VoiceSecretaryService, VoiceTurn
 from voice_secretary.stt.base import STTResult
 from voice_secretary.text.normalize import fold
 
@@ -36,7 +35,7 @@ log = logging.getLogger("voice_secretary.api")
 
 MAX_SESSIONS = 8             # au-delà, l'appel le plus ancien est fermé
 IDLE_SECONDS = 30 * 60       # appel inactif fermé
-MAX_WAITING = 4              # comme l'application Gradio : au-delà, refus plutôt qu'une file sans fin
+MAX_WAITING = 4              # au-delà, refus plutôt qu'une file sans fin
 KEPT_REPLIES = 2             # réponses vocales gardées en mémoire par appel (une réponse = plusieurs phrases)
 
 
@@ -145,7 +144,7 @@ class CallManager:
             call.closing = True
             if call.busy or self._calls.pop(call.id, None) is None:
                 return
-        call.session.logger.log("session_end", turn=call.session.state.turn_index)
+        call.conversation.finish(self.service.logs.redact)
         call.session.store.close()
         call.clips.clear()
 
@@ -205,6 +204,17 @@ class CallManager:
         def work(emit: Emit) -> dict[str, Any]:
             emit(stage("understanding", "nlu", call.selection.nlu, self.service.loaded()))
             return self._turn(call, emit, clean_transcript(text), heard, None, {}, [])
+
+        return self._stream(call, work)
+
+    def silence(self, call: Call) -> AsyncIterator[str]:
+        """Le client ne dit rien depuis un moment : l'assistante le relance."""
+        self._begin(call)
+
+        def work(emit: Emit) -> dict[str, Any]:
+            text = call.conversation.silent()
+            call.session.history.append({"role": "assistant", "content": text})
+            return self._speak(call, emit, None, text, [])
 
         return self._stream(call, work)
 
@@ -274,10 +284,10 @@ class CallManager:
             call.session.history.append({"role": "user", "content": turn.client_text})
         call.session.history.append({"role": "assistant", "content": turn.reply})
         emit({"type": "card", "card": card(call.session, call.conversation._order())})    # avant la voix, plus lente
-        result = PipelineResult(stt, turn, None, None, {**timings, **turn.timings})
+        result = VoiceTurn(stt, turn, {**timings, **turn.timings})
         return self._speak(call, emit, result, turn.reply, warnings)
 
-    def _speak(self, call: Call, emit: Emit, result: PipelineResult | None, text: str,
+    def _speak(self, call: Call, emit: Emit, result: VoiceTurn | None, text: str,
                warnings: list[str]) -> dict[str, Any]:
         """Voix phrase par phrase : chaque phrase est annoncée dès qu'elle est prête à être jouée."""
         session, model, stats, urls = call.session, call.selection.tts, {}, []
@@ -304,12 +314,12 @@ class CallManager:
             result.timings["tts_s"] = time.perf_counter() - t0
             if "first_audio_s" in stats:
                 result.timings["first_audio_s"] = stats["first_audio_s"]
-        view = self.service._view(session, result, None, None, warnings, text)
-        view.pop("audio")
+        view = self.service._view(session, result, warnings, text)
         view["audio_urls"] = urls
         view["customer"] = customer.full_name if customer else None
         view["card"] = card(session, call.conversation._order())
         view["question"] = call.conversation.memory.question
+        view["help"] = call.conversation.help
         view["selection"] = vars(call.selection).copy()
         return view
 

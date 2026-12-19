@@ -43,6 +43,9 @@ class DialogueState:
     verified_customer_id: str | None = None
     verification_failures: int = 0
     identity_slots: dict[str, str] = field(default_factory=dict)   # n° commande, nom, code postal reçus
+    identity_review: tuple[str, ...] | None = None    # identité relue au client, en attente de son « oui »
+    refuted_identities: list[tuple[str, ...]] = field(default_factory=list)   # déjà confirmées puis refusées
+    locked_order: bool = False                        # commande bloquée par des échecs d'appels précédents
     deferred_request: "NLUResult | None" = None   # demande mise de côté en attendant l'identité
     pending_action: PendingAction | None = None
     current_order_id: int | None = None           # dernière commande vérifiée / discutée
@@ -53,8 +56,8 @@ class DialogueState:
 
     @property
     def is_locked(self) -> bool:
-        """Après 3 échecs de vérification, plus aucune opération sur une commande (§2.3)."""
-        return self.verification_failures >= MAX_VERIFICATION_FAILURES
+        """Après 3 identités confirmées par le client puis refusées, plus aucune opération sur une commande (§2.3)."""
+        return self.locked_order or self.verification_failures >= MAX_VERIFICATION_FAILURES
 
     @property
     def turn_index(self) -> int:

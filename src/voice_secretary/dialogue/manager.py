@@ -1,4 +1,7 @@
-"""Gestionnaire de dialogue : texte du client → proposition du modèle → décision Python → réponse.
+"""Gestionnaire de dialogue MINIMAL, réservé à l'évaluation : il mesure un modèle de compréhension seul, sans la couche
+de contrôle de `app/agent` que l'application ajoute. L'application, elle, utilise `agent.conversation.Conversation`.
+
+texte du client → proposition du modèle → décision Python → réponse.
 
 Configurations (§2.7) :
 - "templates" : réponse par gabarits (configs B et A1 – seule la compréhension change) ;

@@ -6,7 +6,7 @@ project:
   seed: 42              # graine unique pour tous les tirages (§5.1)
 
 models:
-  stt: whisper-base     # options : whisper-base, whisper-small, stt-scratch
+  stt: stt-scratch      # les DEUX modèles STT : stt-scratch (principal, entraîné de zéro), whisper-base (référence)
   nlu: nlu-scratch      # options : nlu-scratch (léger, défaut), qwen2.5-0.5b (lourd : à la demande)
   tts: mms-tts-fra      # options : mms-tts-fra, tts-scratch
 
@@ -18,7 +18,7 @@ paths:
   data_dir: data
   models_dir: models
   logs_dir: logs
-  orders_db: data/orders/orders.sqlite   # générée à l'étape 1 (non versionnée)
+  orders_db: data/orders/orders.sqlite   # créée au premier appel, conservée ensuite (non versionnée)
 
 # Adaptation au PC de démonstration (8 Go de RAM, 2 cœurs) – voir docs/RAPPORT_PC.md
 resources:
@@ -30,3 +30,5 @@ resources:
 
 logging:
   session_log_name: "session_{session_id}.jsonl"
+  redact: true            # nom, code postal et adresse effacés du journal à la fin de chaque appel
+  keep_days: 30           # journaux plus anciens supprimés au démarrage (0 = jamais)

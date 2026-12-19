@@ -8,10 +8,12 @@ que ce que la décision contient : aucune information inventée.
 from __future__ import annotations
 
 from voice_secretary.dialogue.policy import Decision, DecisionKind as K
+from voice_secretary.opening_hours import ADVISORS
 from voice_secretary.orders.models import DELIVERY_SLOTS
 
-WELCOME = ("Bonjour, je suis l'assistante vocale de la boutique. Je peux vous aider à confirmer, "
-           "annuler ou modifier une commande, ou répondre à vos questions. Que puis-je faire pour vous ?")
+WELCOME = ("Bonjour, je suis votre assistante virtuelle, disponible 24 heures sur 24 et 7 jours sur 7. "
+           "Si votre demande nécessite un conseiller humain, notre équipe est disponible du lundi au samedi, "
+           "de 9 heures à 19 heures. Que puis-je faire pour vous ?")
 
 STATUS_LABELS = {
     "en_attente": "en attente de confirmation",
@@ -125,18 +127,22 @@ def render(decision: Decision) -> str:
     elif k is K.FAQ_ANSWER:
         text = d["reponse"] + " Avez-vous une autre question ?"
     elif k is K.FAQ_UNKNOWN:
-        text = ("Je n'ai pas cette information. Le service client est joignable du lundi au samedi, "
-                "de 9 heures à 19 heures.")
+        text = "Je n'ai pas cette information. " + ADVISORS
     elif k is K.ASK_REPHRASE:
         text = REPHRASE_BY_SLOT.get(d.get("slot", ""),
                                     "Je n'ai pas bien compris. Pouvez-vous reformuler, s'il vous plaît ?")
     elif k is K.ASK_IDENTITY:
         text = ("Pour des raisons de sécurité, j'ai besoin de vérifier votre identité. "
                 f"Pouvez-vous me donner {_missing(d['manquants'])} ?")
+    elif k is K.IDENTITY_CHECK:
+        text = (f"J'ai noté la commande {d['numero_commande']}, au nom de {d['nom']}, "
+                f"code postal {' '.join(d['code_postal'])}. Est-ce exact ?")
+    elif k is K.IDENTITY_CORRECTION:
+        text = "Quelle information dois-je corriger : le numéro de commande, le nom ou le code postal ?"
     elif k is K.IDENTITY_FAILED:
         n = d["essais_restants"]
         text = (f"Ces informations ne correspondent pas. Il vous reste {n} essai{'s' if n > 1 else ''}. "
-                "Pouvez-vous me redonner le numéro de commande, votre nom et votre code postal ?")
+                "Quelle information voulez-vous corriger : le numéro de commande, le nom ou le code postal ?")
     elif k is K.IDENTITY_VERIFIED:
         if d.get("deja_verifie"):
             text = "Votre identité est déjà vérifiée. Que souhaitez-vous faire ?"
@@ -144,7 +150,7 @@ def render(decision: Decision) -> str:
             text = f"Merci {d['prenom']}, votre identité est vérifiée. Que souhaitez-vous faire ?"
     elif k is K.LOCKED:
         text = ("Pour votre sécurité, je ne peux plus accéder aux commandes pendant cet appel. "
-                "Merci de contacter le service client. Je peux encore répondre à vos questions générales.")
+                f"{ADVISORS} Je peux encore répondre à vos questions générales.")
     elif k is K.NEED_INFO:
         text = f"Pouvez-vous me préciser {_missing(d['manquants'])} ?"
         if d.get("articles"):

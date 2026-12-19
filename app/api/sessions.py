@@ -6,7 +6,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Request, Response
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, StringConstraints
+from pydantic import BaseModel, ConfigDict, StringConstraints
 
 from api.calls import ApiError, CallManager
 from voice_secretary import registry
@@ -16,12 +16,12 @@ router = APIRouter(prefix="/api/sessions")
 
 
 class Models(BaseModel):
-    """Modèles choisis ; un champ absent prend la valeur de configs/config.yaml."""
+    """Transcription choisie : le modèle entraîné de zéro ou le modèle préentraîné de référence.
 
-    stt: str | None = None
-    nlu: str | None = None
-    tts: str | None = None
-    reply_mode: Literal["templates", "generative"] = "templates"
+    La compréhension et la voix sont les mêmes pour les deux (configs/config.yaml) : la comparaison reste équitable."""
+
+    model_config = ConfigDict(extra="forbid")
+    model: Literal["scratch", "pretrained"] | None = None
 
 
 class Start(Models):
@@ -37,17 +37,10 @@ def calls_of(request: Request) -> CallManager:
     return request.app.state.calls
 
 
-def check_model(kind: str, name: str) -> str:
-    if name not in {spec.name for spec in registry.list_models(kind)}:
-        raise ApiError(422, "model", f"Modèle {kind} inconnu.")
-    return name
-
-
 def selection_of(models: Models, calls: CallManager) -> Selection:
     cfg = calls.service.config
-    return Selection(stt=check_model("stt", models.stt or cfg.stt_model),
-                     nlu=check_model("nlu", models.nlu or cfg.nlu_model),
-                     tts=check_model("tts", models.tts or cfg.tts_model), reply_mode=models.reply_mode)
+    stt = next(s.name for s in registry.list_models("stt") if s.family == models.model) if models.model else cfg.stt_model
+    return Selection(stt=stt, nlu=cfg.nlu_model, tts=cfg.tts_model)
 
 
 def stream(lines) -> StreamingResponse:
@@ -82,6 +75,13 @@ async def choose_models(call_id: str, models: Models, request: Request):
 async def text(call_id: str, message: Message, request: Request):
     calls = calls_of(request)
     return stream(calls.text(calls.get(call_id), message.text, message.heard))
+
+
+@router.post("/{call_id}/silence")
+async def silence(call_id: str, request: Request):
+    """Aucune parole depuis un moment : relance du client."""
+    calls = calls_of(request)
+    return stream(calls.silence(calls.get(call_id)))
 
 
 @router.post("/{call_id}/audio")

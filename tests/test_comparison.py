@@ -2,7 +2,7 @@
 
 import json
 
-from tests.test_pipeline_service import make_service
+from tests.test_service import make_service
 from voice_secretary.evaluation.reports import e2e_table, nlu_table, stt_table
 
 

@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from voice_secretary.dialogue.policy import SecurityPolicy
+from voice_secretary.dialogue.policy import DecisionKind, SecurityPolicy
 from voice_secretary.dialogue.state import DialogueState
 from voice_secretary.nlu.base import Intent, NLUResult, SlotType
 from voice_secretary.orders.faq import FAQ
@@ -47,6 +47,11 @@ class Conversation:
         self.policy, self.state = policy, state
 
     def say(self, intent: Intent, **slots: str):
+        """Le client confirme aussitôt l'identité relue ; `say_once` s'arrête à la relecture."""
+        decision = self.say_once(intent, **slots)
+        return self.say_once(Intent.AFFIRMER) if decision.kind is DecisionKind.IDENTITY_CHECK else decision
+
+    def say_once(self, intent: Intent, **slots: str):
         self.state.add_turn("client", f"<{intent.value}>")
         decision = self.policy.handle(nlu(intent, **slots), self.state)
         self.state.add_turn("assistant", f"<{decision.kind.value}>")

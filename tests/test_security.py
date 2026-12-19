@@ -133,14 +133,14 @@ def test_status_rechecked_at_execution(conv, store):
 # --------------------------------------------------------------- verrouillage
 def test_lock_after_three_failures(conv, store):
     before = snapshot(store)
-    wrong = {"numero_commande": "1042", "nom": "Sara Benali", "code_postal": "99999"}
-    assert conv.say(I.FOURNIR_IDENTITE, **wrong).data["essais_restants"] == 2
-    assert conv.say(I.FOURNIR_IDENTITE, **wrong).data["essais_restants"] == 1
-    assert conv.say(I.FOURNIR_IDENTITE, **wrong).kind is K.LOCKED
-    # même avec la bonne identité ensuite, plus rien n'est possible
+    wrong = [{**SARA, "code_postal": code} for code in ("99999", "99998", "99997")]
+    assert conv.say(I.FOURNIR_IDENTITE, **wrong[0]).data["essais_restants"] == 2
+    assert conv.say(I.FOURNIR_IDENTITE, **wrong[1]).data["essais_restants"] == 1
+    assert conv.say(I.FOURNIR_IDENTITE, **wrong[2]).kind is K.LOCKED
+    # même avec la bonne identité, plus aucune opération possible dans cette session
     assert conv.say(I.FOURNIR_IDENTITE, **SARA).kind is K.LOCKED
     assert conv.say(I.ANNULER_COMMANDE, **SARA).kind is K.LOCKED
-    assert conv.say(I.QUESTION_FAQ, sujet="retour").kind is K.FAQ_ANSWER   # la FAQ reste accessible
+    assert conv.say(I.QUESTION_FAQ, sujet="livraison").kind is K.FAQ_ANSWER
     assert_no_write(store, before)
 
 

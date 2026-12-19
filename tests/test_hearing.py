@@ -91,9 +91,9 @@ def test_after_a_refusal_the_number_is_not_quoted_and_the_keyboard_is_offered(ap
     api.calls._calls[sid].conversation.memory.voice = True
     reply = lambda events: next(e["text"] for e in events if e["type"] == "reply")  # noqa: E731
     api.say(sid, "Je veux annuler la commande 1042")
-    refused = reply(api.say(sid, "Robin Dupont, 20250"))
+    assert "Robin Dupont" in reply(api.say(sid, "Robin Dupont, 20250"))
+    refused = reply(api.say(sid, "oui"))
     assert "Il vous reste 2 essais" in refused and "bouton clavier" in refused and refused.endswith("?")
-    assert "chiffre par chiffre" in refused
     again = reply(api.say(sid, "blabla blibli blublu truc machin"))
     assert "1042" not in again, again
 
@@ -131,6 +131,7 @@ def test_first_complete_call_with_the_real_microphone(api):  # noqa: F811
     assert "annuler la commande 1042" in reply("Je voudrais annuler la commande 104-2.")
     again = reply("Sara, Benali, 202, 5, 5.")
     assert "votre code postal" in again and "votre nom" not in again
-    assert again.count("chiffre par chiffre") == 1
-    assert "identité est vérifiée" in reply("De, Zéro, De, Cinq, Zéro.")
+    assert again.count("chiffre par chiffre") <= 1 and "chiffre" in again
+    assert "Sara Benali, code postal 2 0 2 5 0. Est-ce exact" in reply("De, Zéro, De, Cinq, Zéro.")
+    assert "identité est vérifiée" in reply("Oui, c'est exact.")
     assert "est annulée" in reply("Oui, je confirme.")

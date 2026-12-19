@@ -97,7 +97,9 @@ _NOT_A_NAME = frozenset(
     "annulez annule annulation modifier changer confirmer confirme pour en mademoiselle madame monsieur ok d accord "
     "suivi suivre ou savoir connaitre statut avoir avec cette votre ici donc numeros client cliente habite paris "
     "mes les des une vos nos ses cette quelques c'est sont est-ce que qui quoi quel quelle comment quand pas ne n j ai moi identite identifiant voici tiens "
-    "moncode postale postales attends attendez mille cent vingt trente quarante cinquante soixante zero".split()) | NUMBER_WORDS
+    "moncode postale postales faux fausse incorrect incorrecte inexact inexacte erreur correct exact bon bonne mauvais mauvaise juste vrai "
+    "information informations corriger corrigez trompe trompee note notez repete repeter lettre lettres epeler epelle famille si moi "
+    "merci silence allo attends attendez mille cent vingt trente quarante cinquante soixante zero".split()) | NUMBER_WORDS
 
 
 _DETERMINERS = frozenset("mes les des une un vos nos ses cette quelques".split())
@@ -119,8 +121,33 @@ def find_runs(parts: list[str]) -> list[list[str]]:
     return [r for r in runs if r]
 
 
+#: noms des lettres tels que les écrivent les modèles de transcription (« bé é enne a elle i »)
+_LETTER_NAMES = {"be": "b", "bee": "b", "ce": "c", "de": "d", "effe": "f", "ef": "f", "ge": "g", "hache": "h", "ache": "h",
+                 "ji": "j", "gi": "j", "ka": "k", "elle": "l", "el": "l", "aime": "m", "emme": "m", "em": "m", "enne": "n",
+                 "haine": "n", "en": "n", "oh": "o", "eau": "o", "pe": "p", "ku": "q", "cu": "q", "erre": "r", "air": "r",
+                 "er": "r", "esse": "s", "es": "s", "te": "t", "the": "t", "hu": "u", "ve": "v", "ixe": "x", "ix": "x",
+                 "zede": "z", "zed": "z"}
+
+
+def spelled_name(text: str) -> str | None:
+    """« B, E, N, A, L, I » ou « bé é enne a elle i » → « Benali ». Au moins trois lettres, dont une isolée."""
+    words = fold(re.sub(r"(?i)\bi grec\b", "y", re.sub(r"(?i)\bdouble v[eé]\b", "w", text))).split()
+    run: list[str] = []
+    for w in [*words, ""]:
+        letter = w if len(w) == 1 and w.isalpha() else _LETTER_NAMES.get(w)
+        if letter:
+            run.append(letter if len(w) > 1 else w.upper())
+        elif len(run) >= 3 and any(c.isupper() for c in run):
+            return "".join(run).capitalize()
+        else:
+            run = []
+    return None
+
+
 def find_name(text: str, proposed: str | None, expected: bool) -> str | None:
     """Nom dit par le client. La proposition du NLU n'est gardée que si ses mots sont dans la phrase."""
+    if expected and (letters := spelled_name(text)):
+        return letters
     words = re.findall(r"[^\W\d_]+(?:['’-][^\W\d_]+)*", text)
     runs = find_runs(clauses(text))
     if proposed:
@@ -233,7 +260,7 @@ def find_product(text: str, products: list[str]) -> str | None:
 
 
 # ---------------------------------------------------------------------- oui / non
-_YES = frozenset("oui ouais ouai ok okay accord confirme confirmes confirmer exact exactement absolument parfait parfaitement "
+_YES = frozenset("oui ouais ouai ok okay accord confirme confirmes confirmer exact exacte exactement correct absolument parfait parfaitement "
                  "volontiers effectivement certainement".split())
 _YES_PHRASES = ("d accord", "c est ca", "c est bien ca", "c est bon", "allez y", "vas y", "tout a fait", "bien sur",
                 "je veux bien", "avec plaisir")
@@ -274,7 +301,7 @@ def is_no(text: str) -> bool:
 
 
 WANTS = re.compile(r"\b(je (?:veux|voudrais|souhaite\w*|aimerais|desire|prefere\w*)|j aimerais|pouvez vous|peux tu|merci de|"
-                   r"il faut|faudrait|annule[zr]?|modifie[zr]?|change[zr]?|mettez|(?<!vous )livrez|passez|confirmez)\b")
+                   r"il faut|faudrait|annule[zr]?|modifie[zr]?|change[zr]?|mettez|(?<!vous )livrez|passez(?! moi)|confirmez)\b")
 QUESTION = re.compile(r"^(?:et |mais |alors |euh |bonjour |d accord |ok |dites moi )*(?:quel\w*|comment|combien|quand|ou est|ou en|"
                       r"pourquoi|est ce|qu est ce|que |qu |peut on|puis je|avez vous|acceptez|faites vous|proposez|y a t il|"
                       r"c est quoi|jusqu)")

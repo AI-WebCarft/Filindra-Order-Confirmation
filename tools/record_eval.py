@@ -1,6 +1,6 @@
 """Enregistrement du jeu d'évaluation audio de l'équipe (§4.2 f) – page Gradio locale.
 
-Lancer :  .venv\\Scripts\\python.exe app\\record_eval.py   puis http://127.0.0.1:7861
+Lancer :  .venv\\Scripts\\python.exe tools\\record_eval.py   puis http://127.0.0.1:7861
 
 - Phrases lues : `data/nlu/test_humain.jsonl` (à écrire par l'équipe) ; à défaut, `test_synth.jsonl`
   avec un avertissement (jeu provisoire).

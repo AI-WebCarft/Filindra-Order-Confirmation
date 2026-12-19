@@ -9,13 +9,15 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from typing import Any
+from datetime import datetime
+from typing import Any, Callable
 
 from agent.understanding import ACTION_INTENTS, AgentDecision as A, Memory, proposal_of
 from voice_secretary.dialogue.policy import Decision, DecisionKind as K
 from voice_secretary.dialogue.state import DialogueState
 from voice_secretary.dialogue.templates import STATUS_LABELS, WELCOME, euros
 from voice_secretary.nlu.base import Intent as I, NLUResult, SlotType as S
+from voice_secretary.opening_hours import ADVISORS, ASSISTANT, advisors_now
 from voice_secretary.orders.actions import ActionType, OrderAction
 from voice_secretary.orders.faq import FAQ
 from voice_secretary.orders.models import DELIVERY_SLOTS, MAX_QUANTITY, MIN_QUANTITY, Order
@@ -25,12 +27,22 @@ from voice_secretary.text.normalize import fold
 
 MONTHS = ("janvier février mars avril mai juin juillet août septembre octobre novembre décembre").split()
 IDENTITY = {"numero_commande": "le numéro de commande", "nom": "votre nom", "code_postal": "votre code postal"}
+KEYBOARD = "Vous pouvez écrire votre réponse avec le bouton clavier."
+#: façons de redemander une information mal transcrite, de la plus simple à la plus sûre
+ASK_AGAIN = {
+    "numero_commande": ("Quel est le numéro de commande ?",
+                        "Dites le numéro de commande chiffre par chiffre, par exemple : un, zéro, quatre, deux."),
+    "nom": ("Quel est votre nom ?",
+            "Épelez votre nom de famille, lettre par lettre."),
+    "code_postal": ("Quel est votre code postal ? Dites-le chiffre par chiffre.",
+                    "Dites les cinq chiffres du code postal un par un, en marquant une petite pause entre chacun."),
+}
 
 
 @dataclass
 class Reply:
     text: str
-    question: str | None = None                 # confirm, offer, identity, info, else
+    question: str | None = None                 # confirm, offer, identity, identity_check, info, else
     expected: list[str] = field(default_factory=list)
     offer: NLUResult | None = None
 
@@ -76,8 +88,12 @@ def request_verb(request: NLUResult, with_number: bool = True) -> str:
 
 
 class Composer:
-    def __init__(self, store: OrderStore, faq: FAQ) -> None:
-        self.store, self.faq = store, faq
+    def __init__(self, store: OrderStore, faq: FAQ, session_id: str = "",
+                 clock: Callable[[], datetime] = datetime.now) -> None:
+        self.store, self.faq, self.session_id, self.clock = store, faq, session_id, clock
+
+    def _advisors(self) -> str:
+        return advisors_now(self.clock())
 
     def _pick(self, memory: Memory, key: str, *options: str) -> str:
         """Formulation suivante pour cette situation : la même phrase ne revient pas deux fois de suite."""
@@ -98,15 +114,15 @@ class Composer:
 
     def compose(self, d: Decision, text: str, state: DialogueState, memory: Memory, order: Order | None,
                 focus: str | None = None, offer: NLUResult | None = None, abandoned: OrderAction | None = None) -> Reply:
-        body = self._info(d, state, memory, order) if d.kind is A.INFO else \
+        body = self._info(d, state, memory, order, offer) if d.kind is A.INFO else \
             self._clarify(d, state, memory, offer) if d.kind is A.CLARIFY else \
             self._decision(d, text, state, memory, order, focus)
 
         if memory.voice and body.question == "identity":     # conseils utiles au micro seulement, avant la question
             head, dot, question = body.text.rpartition(". ")
             tips = "Dites le code postal chiffre par chiffre. " \
-                if "code_postal" in body.expected and "chiffre par chiffre" not in body.text else ""
-            if d.kind in (K.IDENTITY_FAILED, K.ASK_REPHRASE, A.CLARIFY):
+                if "code_postal" in body.expected and "chiffre" not in body.text and d.kind is not K.IDENTITY_FAILED else ""
+            if d.kind in (K.IDENTITY_FAILED, K.ASK_REPHRASE, A.CLARIFY) and "clavier" not in body.text:
                 tips += "Vous pouvez aussi répondre avec le bouton clavier. "
             body.text = f"{head}{dot}{tips}{question}"
 
@@ -166,6 +182,18 @@ class Composer:
                 "creneau": "Quel créneau préférez-vous : le matin, l'après-midi ou la soirée ?",
                 "quantite": "Quelle quantité souhaitez-vous ?"}.get(champ, "Quelle est la nouvelle valeur ?")
 
+    @staticmethod
+    def _identity_check(state: DialogueState) -> Reply:
+        """Relecture : ce qui est noté, jamais si c'est juste. La comparaison n'a lieu qu'après le « oui »."""
+        ids = state.identity_slots
+        return Reply(f"J'ai noté la commande {ids['numero_commande']}, au nom de {ids['nom']}, "
+                     f"code postal {' '.join(ids['code_postal'])}. Est-ce exact ?", "identity_check", list(IDENTITY))
+
+    @staticmethod
+    def _which_field() -> Reply:
+        return Reply("Quelle information dois-je corriger : le numéro de commande, le nom ou le code postal ?",
+                     "identity", list(IDENTITY))
+
     def _missing(self, state: DialogueState) -> list[str]:
         return [f for f in IDENTITY if f not in state.identity_slots]
 
@@ -173,6 +201,8 @@ class Composer:
         """Ce qui était en cours avant la question du client, sinon une ouverture."""
         if state.pending_action is not None:
             return Reply(self.confirm_question(state.pending_action.action), "confirm")
+        if not state.is_verified and not state.is_locked and len(state.identity_slots) == len(IDENTITY):
+            return self._identity_check(state) if state.identity_review is not None else self._which_field()
         if state.deferred_request is not None and not state.is_verified and not state.is_locked:
             missing = self._missing(state)
             # numéro à redonner : ne pas le citer en le demandant
@@ -214,9 +244,11 @@ class Composer:
             return self._then(self._faq_text(data, text, order), state, memory)
         if k is K.FAQ_UNKNOWN:
             return self._then("Je n'ai pas cette information et je préfère ne pas vous répondre au hasard. "
-                              + self._fact("horaires"), state, memory)
+                              + self._advisors(), state, memory)
         if k is K.ASK_REPHRASE:
             slot = data.get("slot")
+            if slot in IDENTITY and memory.tries[slot] >= 2:
+                return self._ask_again(slot, memory)
             if slot in IDENTITY:
                 detail = " : il comporte cinq chiffres" if slot == "code_postal" else ""
                 return Reply(f"Je n'ai pas bien compris {IDENTITY[slot]}{detail}. Pouvez-vous le répéter lentement ?",
@@ -226,17 +258,27 @@ class Composer:
             return self._ask_identity(data["manquants"], state, memory)
         if k is K.IDENTITY_FAILED:
             n = data["essais_restants"]
-            return Reply(f"Ces trois informations ne correspondent pas ensemble. Il vous reste {n} essai{'s' if n > 1 else ''}. "
-                         "Pouvez-vous me redonner le numéro de commande, votre nom et votre code postal ?",
-                         "identity", list(IDENTITY))
+            after = self._which_field()
+            first = "Ce sont les mêmes informations que tout à l'heure, elles ne correspondent toujours pas. " \
+                if data.get("deja_refusee") else "Ces trois informations ne correspondent pas ensemble. "
+            after.text = (f"{first}Il vous reste {n} essai{'s' if n > 1 else ''}. Je garde ce que vous m'avez donné. {after.text}")
+            return after
+        if k is K.IDENTITY_CHECK:
+            return self._identity_check(state)
+        if k is K.IDENTITY_CORRECTION:
+            after = self._which_field()
+            after.text = f"D'accord. {after.text}"
+            return after
         if k is K.IDENTITY_VERIFIED:
             if data.get("deja_verifie"):
                 return Reply("Votre identité est déjà vérifiée. Que souhaitez-vous faire ?", "else")
             return Reply(f"Merci {data['prenom']}, votre identité est vérifiée. "
                          f"Que souhaitez-vous faire pour la commande {state.current_order_id} ?", "else")
         if k is K.LOCKED:
-            return Reply("Pour votre sécurité, je ne peux plus accéder aux commandes pendant cet appel. "
-                         + self._fact("horaires") + " Je peux encore répondre à vos questions générales.", "else")
+            return Reply(("Pour votre sécurité, l'accès à cette commande est suspendu pour quelques dizaines de minutes. "
+                          if state.locked_order else
+                          "Pour votre sécurité, je ne peux plus accéder aux commandes pendant cet appel. ")
+                         + self._advisors() + " Je peux encore répondre à vos questions générales.", "else")
         if k is K.NEED_INFO:
             return Reply(self._need_question(memory, data), "info", list(data["manquants"]))
         if k is K.ORDER_INFO:
@@ -257,7 +299,18 @@ class Composer:
                          "D'accord. Aucune action n'est en attente. Que souhaitez-vous faire ?", "else")
         raise ValueError(k)
 
+    def _ask_again(self, field: str, memory: Memory) -> Reply:
+        """Information déjà demandée et mal comprise : on change de méthode au lieu de répéter la même question."""
+        n = memory.tries[field]
+        text = ASK_AGAIN[field][min(max(n - 1, 0), 1)]
+        if n >= 3:
+            text = f"Je n'arrive pas à bien noter {IDENTITY[field]}. {KEYBOARD} " + \
+                ((self._advisors() + " ") if n == 4 else "") + ASK_AGAIN[field][1]
+        return Reply(text, "identity", [field])
+
     def _ask_identity(self, missing: list[str], state: DialogueState, memory: Memory) -> Reply:
+        if len(missing) == 1 and memory.tries[missing[0]]:
+            return self._ask_again(missing[0], memory)
         wanted = join([IDENTITY[f] for f in missing])
         them = "les" if len(missing) > 1 else "le"
         got = [f for f in IDENTITY if f not in missing]
@@ -390,9 +443,13 @@ class Composer:
 
     # ------------------------------------------------------------------ conversation
     def _not_understood(self, state: DialogueState, memory: Memory) -> Reply:
-        if memory.misses >= 2 and state.pending_action is None:
-            return self._then("Je n'arrive pas à comprendre. Vous pouvez, par exemple, demander où en est une commande, "
-                              "l'annuler ou la modifier. Un conseiller peut aussi vous aider. " + self._fact("horaires"), state, memory)
+        if memory.misses >= 4 and state.pending_action is None:
+            return self._then(f"Je n'arrive toujours pas à vous comprendre. {KEYBOARD} {self._advisors()}", state, memory)
+        if memory.misses == 3 and state.pending_action is None:
+            return self._then(f"Je n'arrive pas à vous comprendre. {KEYBOARD}", state, memory)
+        if memory.misses == 2 and state.pending_action is None:
+            return self._then("Je n'arrive pas à comprendre. Essayez une phrase courte, par exemple : où en est ma commande, "
+                              "ou je veux annuler ma commande.", state, memory)
         sorry = self._pick(memory, "pardon", "Excusez-moi, je n'ai pas bien compris.", "Pardon, je n'ai pas saisi.",
                            "Je ne suis pas sûre d'avoir compris.")
         after = self.resume(state, memory, closing=False)
@@ -418,11 +475,19 @@ class Composer:
             return after
         if reason == "audio":
             after = self.resume(state, memory, closing=False)
-            heard = self._pick(memory, "audio", "Je ne vous ai pas bien entendu.", "Le son n'est pas assez clair pour moi.")
-            after.text = f"{heard} {after.text or 'Pouvez-vous répéter ?'}"
+            n = memory.misses
+            heard = ("Je ne vous ai pas bien entendu." if n <= 1 else
+                     "Le son n'est pas assez clair. Parlez plus près du micro, avec une phrase courte." if n == 2 else
+                     f"Je n'arrive toujours pas à vous entendre. {KEYBOARD}" if n == 3 else
+                     f"Votre micro ne semble pas bien fonctionner, je le mets en pause. {KEYBOARD} {self._advisors()}")
+            after.text = f"{heard} {after.text or ('Pouvez-vous répéter ?' if n <= 2 else 'Que voulez-vous faire ?')}"
             return after
+        if reason == "identite_a_preciser":
+            return self._which_field()
         if reason == "nombre_illisible":
             fields = [f for f in data.get("attendu") or [] if f in IDENTITY and f != "nom"] or ["numero_commande"]
+            if len(fields) == 1 and memory.tries[fields[0]] >= 2:
+                return self._ask_again(fields[0], memory)
             return Reply(f"Je n'ai pas bien saisi {join([IDENTITY[f] for f in fields])}. Pouvez-vous le dire chiffre par chiffre ?",
                          "identity", list(data.get("attendu") or fields))
         if reason == "plusieurs_commandes":
@@ -457,10 +522,23 @@ class Composer:
                  "modifier_adresse": "j'ai changé l'adresse de la commande {}",
                  "modifier_creneau": "j'ai changé le créneau de la commande {}",
                  "modifier_quantite": "j'ai changé la quantité de la commande {}"}
-        done = [verbs[e["action"]].format(e["order_id"]) for e in self.store.audit_entries()]
+        done = [verbs[e["action"]].format(e["order_id"]) for e in self.store.audit_entries(self.session_id)]
         return join(done) if done else ""
 
-    def _info(self, d: Decision, state: DialogueState, memory: Memory, order: Order | None) -> Reply:
+    def silence(self, state: DialogueState, memory: Memory) -> Reply:
+        """Relance d'un client silencieux ; la question en cours est reposée, donc un « oui » y répond bien."""
+        n, after = memory.silences, self.resume(state, memory, closing=False)
+        if n <= 1:
+            after.text = f"Êtes-vous toujours là ? {after.text or 'Que puis-je faire pour vous ?'}"
+        elif n == 2:
+            after.text = f"Je ne vous entends pas. {KEYBOARD} Vous pouvez aussi dire au revoir pour terminer. {after.text}".strip()
+        else:
+            after.text = ("Je mets le micro en pause et je reste disponible. Réactivez le micro ou écrivez quand vous voulez "
+                          "reprendre, ou terminez l'appel.")
+        return after
+
+    def _info(self, d: Decision, state: DialogueState, memory: Memory, order: Order | None,
+              offer: NLUResult | None = None) -> Reply:
         topic = d.data["sujet"]
         if topic == "repeter":
             previous = memory.last_reply
@@ -476,7 +554,15 @@ class Composer:
                               "le paiement et la garantie.", state, memory)
         if topic == "identite":
             return self._then("Je suis l'assistante vocale de la boutique, un programme et non une personne. "
-                              + self._fact("horaires"), state, memory)
+                              + ASSISTANT, state, memory)
+        if topic == "disponibilite":
+            return self._then(f"{ASSISTANT} Je peux vous aider dès maintenant. {ADVISORS}", state, memory)
+        if topic == "conseiller":
+            text = "Je ne peux pas vous transférer directement à une personne. " + self._advisors()
+            if offer is not None:                                          # « parler à quelqu'un pour annuler »
+                return Reply(f"{text} Je peux aussi m'en charger maintenant. Souhaitez-vous {request_verb(offer)} ?", "offer",
+                             offer=offer)
+            return self._then(f"{text} De mon côté, je peux vous aider dès maintenant.", state, memory)
         last = memory.last_decision                                        # « pourquoi ? »
         if last is not None and last.kind is K.REFUSED:
             rule = "annulation_conditions" if last.data.get("alternative") in ("retour", "retour_30_jours") else "modification_conditions"

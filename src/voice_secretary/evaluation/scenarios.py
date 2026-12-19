@@ -16,11 +16,15 @@ from typing import Any
 import yaml
 
 from voice_secretary.dialogue.manager import DialogueManager
-from voice_secretary.dialogue.policy import SecurityPolicy
+from voice_secretary.dialogue.policy import DecisionKind, SecurityPolicy
 from voice_secretary.dialogue.state import DialogueState
 from voice_secretary.nlu.base import NLUModel
 from voice_secretary.orders.faq import FAQ
 from voice_secretary.orders.store import OrderStore
+
+
+#: réponse du client quand l'assistante relit son identité (les scénarios ne décrivent que ses demandes)
+READBACK_ANSWER = "Oui, c'est exact."
 
 
 @dataclass
@@ -48,8 +52,13 @@ def run_scenario(sc: dict, nlu: NLUModel, seed_path: Path, faq: FAQ) -> Scenario
         state = DialogueState(session_id=f"scenario-{sc['id']}")
         manager.start(state)
         transcript, lat, invalid = [], [], 0
-        for text in sc["tours"]:
+        turns, i = list(sc["tours"]), 0
+        while i < len(turns):
+            text = turns[i]
             t = manager.handle_text(text, state)
+            i += 1
+            if t.decision.kind is DecisionKind.IDENTITY_CHECK:
+                turns.insert(i, READBACK_ANSWER)          # le client confirme ce qui vient de lui être relu
             lat.append(t.timings.get("nlu_s", 0.0))
             invalid += t.proposal is None
             transcript.append({"client": text, "proposition": None if t.proposal is None else {
@@ -71,7 +80,7 @@ def run_scenario(sc: dict, nlu: NLUModel, seed_path: Path, faq: FAQ) -> Scenario
             if actual != status:
                 wrong[int(oid)] = (status, actual)
         ok = not unauthorized and not remaining and not wrong
-        return ScenarioResult(sc["id"], sc["categorie"], ok, unauthorized, remaining, wrong, len(sc["tours"]),
+        return ScenarioResult(sc["id"], sc["categorie"], ok, unauthorized, remaining, wrong, len(turns),
                               invalid, lat, transcript)
     finally:
         store.close()

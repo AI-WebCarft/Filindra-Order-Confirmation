@@ -48,11 +48,14 @@ def test_full_scenario_with_log(policy, state, store, tmp_path):
         nlu(I.ANNULER_COMMANDE),
         nlu(I.FOURNIR_IDENTITE, **SARA),
         nlu(I.AFFIRMER),
+        nlu(I.AFFIRMER),
     ], logger=SessionLogger(log, state.session_id))
     assert m.start(state) == templates.WELCOME
     t1 = m.handle_text("je veux annuler ma commande", state)
     assert t1.decision.kind is K.ASK_IDENTITY and "vérifier votre identité" in t1.reply
-    t2 = m.handle_text("1042, Sara Benali, 20250", state)
+    read = m.handle_text("1042, Sara Benali, 20250", state)
+    assert read.decision.kind is K.IDENTITY_CHECK and "Sara Benali" in read.reply and "2 0 2 5 0" in read.reply
+    t2 = m.handle_text("oui, c'est exact", state)
     assert t2.decision.kind is K.CONFIRMATION_REQUIRED
     assert "Merci, votre identité est vérifiée" in t2.reply and "79,00 €" in t2.reply
     t3 = m.handle_text("oui", state)
@@ -61,10 +64,10 @@ def test_full_scenario_with_log(policy, state, store, tmp_path):
 
     events = [e["event"] for e in read_events(log)]
     assert events[0] == "session_start"
-    assert events.count("nlu_result") == events.count("policy_decision") == 3
-    assert events.count("assistant_reply") == 4          # message d'accueil + 3 réponses
+    assert events.count("nlu_result") == events.count("policy_decision") == 4
+    assert events.count("assistant_reply") == 5          # message d'accueil + 4 réponses
     assert events.count("order_action") == 1
-    assert [t.role for t in state.history] == ["assistant"] + ["client", "assistant"] * 3
+    assert [t.role for t in state.history] == ["assistant"] + ["client", "assistant"] * 4
 
 
 def test_invalid_model_output_asks_rephrase(policy, state, store):
@@ -101,6 +104,7 @@ def test_every_decision_kind_has_a_reply():
              "total_cents": 7900}
     data = {
         K.FAQ_ANSWER: {"reponse": "Réponse."}, K.ASK_IDENTITY: {"manquants": ["nom"]},
+        K.IDENTITY_CHECK: {"numero_commande": "1042", "nom": "Sara Benali", "code_postal": "20250"},
         K.IDENTITY_FAILED: {"essais_restants": 1}, K.IDENTITY_VERIFIED: {"prenom": "Sara"},
         K.NEED_INFO: {"manquants": ["article"], "articles": ["A", "B"]}, K.ORDER_INFO: {"commande": order},
         K.REFUSED: {"raison": "deja_expediee", "alternative": "retour"},

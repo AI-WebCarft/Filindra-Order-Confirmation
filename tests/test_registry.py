@@ -7,7 +7,7 @@ from voice_secretary.registry import ModelNotAvailableError, ModelSpec
 def test_all_planned_models_declared():
     names = {(s.kind, s.name) for s in registry.list_models()}
     assert names == {
-        ("stt", "whisper-base"), ("stt", "whisper-small"), ("stt", "stt-scratch"),
+        ("stt", "whisper-base"), ("stt", "stt-scratch"),
         ("nlu", "qwen2.5-0.5b"), ("nlu", "nlu-scratch"),
         ("tts", "mms-tts-fra"), ("tts", "tts-scratch"),
     }

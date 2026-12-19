@@ -31,7 +31,7 @@ def main() -> None:
     ap.add_argument("--dataset", default="equipe")
     args = ap.parse_args()
     if not args.manifest.exists():
-        sys.exit(f"{args.manifest} introuvable : enregistrer d'abord le jeu de l'équipe (app/record_eval.py).")
+        sys.exit(f"{args.manifest} introuvable : enregistrer d'abord le jeu de l'équipe (tools/record_eval.py).")
     items = read_manifest(args.manifest)
     out_dir = ROOT / "evaluation" / "results"
     out_dir.mkdir(parents=True, exist_ok=True)

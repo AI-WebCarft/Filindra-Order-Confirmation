@@ -1,7 +1,7 @@
-"""Serveur local de l'interface premium.
+"""Serveur local de l'assistante vocale.
 
 Lancer :  .venv\\Scripts\\python.exe app\\server.py    puis ouvrir http://127.0.0.1:7860
-Même port que app/gradio_app.py : les deux applications ne tournent jamais ensemble (RAM).
+C'est l'unique interface du projet.
 """
 
 from __future__ import annotations

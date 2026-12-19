@@ -1,14 +1,16 @@
 """Journal d'événements structuré au format JSONL (équivalent robuste du `assistant.log` de la référence, §1.6).
 
-Une ligne = un événement JSON. L'onglet « Journal » de l'interface (étape 4) relit ce fichier
+Une ligne = un événement JSON. `log_viewer` relit ce fichier
 sans jamais modifier le fonctionnement de l'agent.
 """
 
 from __future__ import annotations
 
 import json
+import re
 import threading
-from dataclasses import asdict, is_dataclass
+import time
+from dataclasses import asdict, dataclass, is_dataclass
 from datetime import datetime, timezone
 from enum import Enum
 from pathlib import Path
@@ -71,6 +73,59 @@ class SessionLogger:
         with self._lock, self.path.open("a", encoding="utf-8") as f:
             f.write(line + "\n")
         return event
+
+
+    def redact(self, private: dict[str, str]) -> None:
+        """Réécrit le journal sans les valeurs personnelles : {valeur: étiquette}. Le diagnostic (décisions, durées) reste."""
+        rules = [(re.compile(_spaced(v) if v.isdigit() else rf"(?<!\w){re.escape(v)}(?!\w)", re.I), label)
+                 for v, label in sorted(private.items(), key=lambda kv: -len(kv[0])) if len(v) >= 2]
+        if not rules or not self.path.is_file():
+            return
+
+        def clean(value: Any) -> Any:
+            if isinstance(value, str):
+                for pattern, label in rules:
+                    value = pattern.sub(label, value)
+                return value
+            if isinstance(value, dict):
+                return {k: clean(v) for k, v in value.items()}
+            return [clean(v) for v in value] if isinstance(value, list) else value
+
+        with self._lock:
+            lines = [json.dumps({**e, "data": clean(e.get("data", {}))}, ensure_ascii=False) for e in read_events(self.path)]
+            temporary = self.path.with_suffix(".tmp")
+            temporary.write_text("\n".join(lines) + "\n", encoding="utf-8")
+            temporary.replace(self.path)
+
+
+def _spaced(digits: str) -> str:
+    """« 20250 » tel quel ou dicté « 2 0 2 5 0 », « 20 250 », « 2-0-2-5-0 »."""
+    return r"(?<!\d)" + r"[ .,-]*".join(digits) + r"(?!\d)"
+
+
+@dataclass(frozen=True)
+class LogPolicy:
+    """Section `logging` de configs/config.yaml : ce que les journaux gardent, et combien de temps."""
+
+    keep_days: int = 30
+    redact: bool = True
+
+    @classmethod
+    def from_config(cls, config: Any) -> "LogPolicy":
+        raw = (getattr(config, "raw", None) or {}).get("logging") or {}
+        return cls(int(raw.get("keep_days", cls.keep_days)), bool(raw.get("redact", cls.redact)))
+
+
+def purge_logs(logs_dir: str | Path, keep_days: int) -> int:
+    """Supprime les journaux d'appel plus vieux que `keep_days` jours ; 0 : ne supprime rien."""
+    if keep_days <= 0:
+        return 0
+    limit, removed = time.time() - keep_days * 86400, 0
+    for path in Path(logs_dir).glob("session_*.jsonl"):
+        if path.stat().st_mtime < limit:
+            path.unlink()
+            removed += 1
+    return removed
 
 
 def read_events(path: str | Path, skip_invalid: bool = True) -> Iterator[dict[str, Any]]:

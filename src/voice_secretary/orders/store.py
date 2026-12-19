@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import sqlite3
 import threading
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -65,7 +66,16 @@ CREATE TABLE IF NOT EXISTS audit_log (
     before_json TEXT NOT NULL,
     after_json  TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS identity_failures (
+    order_id INTEGER NOT NULL,
+    at       REAL NOT NULL
+);
 """
+
+
+#: échecs d'identité sur une même commande, tous appels confondus, avant un blocage temporaire
+ORDER_LOCK_FAILURES = 3
+ORDER_LOCK_SECONDS = 30 * 60
 
 
 class OrderStore:
@@ -73,8 +83,7 @@ class OrderStore:
         self.db_path = str(db_path)
         if self.db_path != ":memory:":
             Path(self.db_path).parent.mkdir(parents=True, exist_ok=True)
-        # L'interface Gradio appelle le stockage depuis des threads de travail : connexion partagée,
-        # accès sérialisés par un verrou (une base en mémoire par conversation).
+        # Le serveur appelle le stockage depuis son fil des modèles : connexion partagée, écritures sérialisées.
         self._conn = sqlite3.connect(self.db_path, check_same_thread=False)
         self._lock = threading.RLock()
         self._conn.row_factory = sqlite3.Row
@@ -91,10 +100,18 @@ class OrderStore:
         store._load_seed(seed_path)
         return store
 
+    @classmethod
+    def open(cls, seed_path: str | Path, db_path: str | Path) -> "OrderStore":
+        """Base conservée entre les appels : remplie au premier usage, jamais écrasée ensuite."""
+        store = cls(db_path)
+        if store.count_orders() == 0:
+            store._load_seed(seed_path)
+        return store
+
     def reset_from_seed(self, seed_path: str | Path) -> None:
         """Remet la base de démonstration dans son état initial (journal d'audit compris)."""
         with self._conn:
-            for table in ("audit_log", "order_items", "orders", "customers"):
+            for table in ("identity_failures", "audit_log", "order_items", "orders", "customers"):
                 self._conn.execute(f"DELETE FROM {table}")
         self._load_seed(seed_path)
 
@@ -153,12 +170,32 @@ class OrderStore:
         ).fetchall()
         return [r[0] for r in rows]
 
-    def audit_entries(self) -> list[dict]:
-        rows = self._conn.execute("SELECT * FROM audit_log ORDER BY id").fetchall()
+    def audit_entries(self, session_id: str | None = None) -> list[dict]:
+        """Écritures d'un appel, ou toutes."""
+        rows = self._conn.execute("SELECT * FROM audit_log WHERE ?1 IS NULL OR session_id = ?1 ORDER BY id",
+                                  (session_id,)).fetchall()
         return [
             {**dict(r), "before": json.loads(r["before_json"]), "after": json.loads(r["after_json"])}
             for r in rows
         ]
+
+    # ------------------------------------------------------------------ échecs d'identité
+    def record_identity_failure(self, order_id: int, now: float | None = None) -> None:
+        """Numéro et heure seulement, que la commande existe ou non : ni nom ni code postal."""
+        now = time.time() if now is None else now
+        with self._lock, self._conn:
+            self._conn.execute("DELETE FROM identity_failures WHERE at < ?", (now - ORDER_LOCK_SECONDS,))
+            self._conn.execute("INSERT INTO identity_failures VALUES (?, ?)", (order_id, now))
+
+    def identity_locked(self, order_id: int, now: float | None = None) -> bool:
+        since = (time.time() if now is None else now) - ORDER_LOCK_SECONDS
+        n = self._conn.execute("SELECT COUNT(*) FROM identity_failures WHERE order_id = ? AND at >= ?",
+                               (order_id, since)).fetchone()[0]
+        return n >= ORDER_LOCK_FAILURES
+
+    def clear_identity_failures(self, order_id: int) -> None:
+        with self._lock, self._conn:
+            self._conn.execute("DELETE FROM identity_failures WHERE order_id = ?", (order_id,))
 
     # ------------------------------------------------------------------ écriture
     def apply(self, action: OrderAction, approval: Approval) -> Order:

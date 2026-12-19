@@ -12,7 +12,7 @@ _ACTIONS = {I.ANNULER_COMMANDE: "annuler", I.CONFIRMER_COMMANDE: "confirmer", I.
 
 def card(session, order) -> dict[str, Any]:
     """`order` : commande du client vérifié, ou None. Avant la vérification, seul le numéro dicté est renvoyé."""
-    state, audit = session.state, session.store.audit_entries()
+    state, audit = session.state, session.store.audit_entries(session.state.session_id)
     request = None
     if state.pending_action is not None:
         request = {"action": state.pending_action.action.action_type.value, "status": "confirm"}
@@ -28,6 +28,7 @@ def card(session, order) -> dict[str, Any]:
     else:
         shown = {"id": str(given)} if given and not state.is_verified else None
     identity = ("verified" if state.is_verified else "locked" if state.is_locked else
+                "review" if state.identity_review is not None else
                 "pending" if state.identity_slots or state.deferred_request else "none")
     return {"request": request, "order": shown, "status": order.status.value if order else None,
             "delivery": order.delivery_slot if order else None, "client": customer.full_name if customer else None,

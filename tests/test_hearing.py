@@ -1,0 +1,103 @@
+"""Noms et codes postaux mal transcrits : défauts relevés au premier appel au vrai microphone (19/12/2026)."""
+
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "app"))
+
+from agent.evidence import clean_transcript, identity  # noqa: E402
+from agent.voice import NameHints  # noqa: E402
+from tests.test_api import api, make_api, wav  # noqa: E402,F401
+
+CUSTOMERS = [{"first_name": "Sara", "last_name": "Benali"}, {"first_name": "Omar", "last_name": "Ziani"}]
+
+
+@pytest.mark.parametrize("text, code", [
+    ("Sara Benali, et le code postal C20250.", "20250"), ("le code postal c20250", "20250"),
+    ("le code postal C40 000.", "40000"), ("code postal C-20 000.", "20000"), ("code postal 59 000.", "59000"),
+    ("2 héros, 2, 5 héros.", "20250"),
+])
+def test_postal_code_glued_to_c_est(text, code):
+    assert identity(clean_transcript(text), None, ["nom", "code_postal"]).postal == (code,)
+
+
+@pytest.mark.parametrize("text, name", [
+    ("Omar, Ziani.", "Omar Ziani"), ("Non, merci.", None), ("Bonjour, Sara.", "Sara"), ("Oui, madame.", None),
+])
+def test_comma_inside_a_name(text, name):
+    assert identity(clean_transcript(text), None, ["nom"]).name == name
+
+
+class Whisper:
+    """Même forme que WhisperSTT : `transcribe` appelle `self.model.generate`."""
+
+    class Model:
+        def generate(self, **kw):
+            return kw
+
+    def __init__(self, hinted="Sara Benali."):
+        self.model, self.hinted, self.seen = self.Model(), hinted, []
+        self.processor = SimpleNamespace(get_prompt_ids=lambda text, return_tensors: text)
+
+    def transcribe(self, signal, sr):
+        kw = self.model.generate(language="fr")
+        self.seen.append(kw.get("prompt_ids"))
+        return SimpleNamespace(text=self.hinted if "prompt_ids" in kw else "S'arrot.")
+
+
+def test_names_are_given_as_context_then_removed():
+    stt = Whisper()
+    assert NameHints(CUSTOMERS).transcribe(stt, np.zeros(10), 16000).text == "Sara Benali."
+    assert "Prénoms : Omar, Sara." in stt.seen[0] and "Noms : Benali, Ziani." in stt.seen[0]
+    assert "generate" not in vars(stt.model)
+    assert stt.transcribe(None, 16000).text == "S'arrot."
+
+
+def test_copied_list_never_reaches_the_client():
+    stt = Whisper(hinted="Noms : Benali, Ziani.")
+    assert NameHints(CUSTOMERS).transcribe(stt, np.zeros(10), 16000).text == "S'arrot."
+    assert len(stt.seen) == 2
+
+
+def test_method_is_restored_after_an_error():
+    stt = Whisper()
+    stt.transcribe = lambda *_: 1 / 0
+    with pytest.raises(ZeroDivisionError):
+        NameHints(CUSTOMERS).transcribe(stt, np.zeros(10), 16000)
+    assert "generate" not in vars(stt.model)
+
+
+def test_hints_only_when_the_name_is_expected(api, monkeypatch):  # noqa: F811
+    used = []
+    real = api.calls.names.transcribe
+    monkeypatch.setattr(api.calls.names, "transcribe", lambda *a: used.append(1) or real(*a))
+    sid, _ = api.start()
+    api.speak(sid, wav())
+    assert not used
+    api.calls._calls[sid].conversation.memory.expected = ["nom"]
+    api.speak(sid, wav())
+    assert used
+
+
+def test_after_a_refusal_the_number_is_not_quoted_and_the_keyboard_is_offered(api):  # noqa: F811
+    sid, _ = api.start()
+    api.calls._calls[sid].conversation.memory.voice = True
+    reply = lambda events: next(e["text"] for e in events if e["type"] == "reply")  # noqa: E731
+    api.say(sid, "Je veux annuler la commande 1042")
+    refused = reply(api.say(sid, "Robin Dupont, 20250"))
+    assert "Il vous reste 2 essais" in refused and "bouton clavier" in refused and refused.endswith("?")
+    assert "chiffre par chiffre" in refused
+    again = reply(api.say(sid, "blabla blibli blublu truc machin"))
+    assert "1042" not in again, again
+
+
+def test_incomplete_postal_code_costs_no_attempt(api):  # noqa: F811
+    sid, _ = api.start()
+    api.say(sid, "Je veux annuler la commande 1042")
+    api.say(sid, "Sara Benali, code postal 2250")
+    assert api.calls._calls[sid].session.state.verification_failures == 0

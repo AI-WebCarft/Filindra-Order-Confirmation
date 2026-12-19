@@ -50,6 +50,7 @@ class Memory:
     carry: NLUResult | None = None               # demande comprise, il ne manque que le bon numéro
     last_reply: str = ""
     last_decision: Decision | None = None
+    voice: bool = False                          # le client a parlé au micro pendant cet appel
     misses: int = 0                              # incompréhensions de suite
     used: Counter = field(default_factory=Counter)
     known_order: int | None = None               # commande déjà décrite au client

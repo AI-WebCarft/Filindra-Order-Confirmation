@@ -92,7 +92,21 @@ car Whisper-base n'a jamais restitué correctement le code postal de ces voix de
   phrase, carte, masquage, annulation exécutée, micro coupé, micro refusé, clavier, interruption par l'orbe, raccrocher.
 - **Vrais modèles, son injecté** : accueil dit par MMS dans la page, phrase captée et envoyée, puis Whisper refusé par le
   garde-fou (0,8 Go libres) : message clair, appel conservé. **Aucun appel complet avec les vrais modèles dans la page.**
-- **Jamais essayé** : vrai microphone, voix humaine, écho des haut-parleurs. Les seuils de `vad.js` restent à régler.
+- **Premier appel au vrai microphone, vrais modèles** : accueil, capture, Whisper, NLU et MMS ont fonctionné ensemble ;
+  « Je voudrais annuler la commande 1042 » compris du premier coup. Identité **non** vérifiée : nom et code postal mal
+  transcrits par whisper-base. Appel non terminé, étape 5 non validée.
+- **Corrections** (`NameHints`, `clean_transcript`) mesurées sur 32 phrases de synthèse Windows (3 voix ; 8 noms, dont
+  5 clients), pas sur une voix humaine :
+
+  | | avant | après |
+  |---|---|---|
+  | noms reconnus | 16/32 | 23/32 (clients : 18/20) |
+  | codes postaux dits en un nombre | 3/24 | 9/24 |
+  | pris pour un autre client | 0 | 0 |
+
+  Le code postal est donc demandé chiffre par chiffre, et le clavier est proposé après un échec. La vérification
+  d'identité (`src/`) n'a pas changé : trois informations exactes, trois essais.
+- **Reste à essayer** : appel complet à la voix, écho des haut-parleurs, réglage des seuils de `vad.js`.
 
 ## Données conservées
 | Donnée | Conservation |

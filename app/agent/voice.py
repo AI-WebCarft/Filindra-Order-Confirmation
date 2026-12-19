@@ -67,6 +67,35 @@ def transcript_problem(text: str, seconds: float) -> str | None:
     return None
 
 
+class NameHints:
+    """Aide Whisper à écrire les noms : les prénoms et les noms connus de la boutique lui sont donnés en contexte.
+
+    Sert seulement quand le nom vient d'être demandé. Prénoms et noms sont en deux listes séparées : rien n'indique quel
+    prénom va avec quel nom. La politique vérifie ensuite l'identité complète exactement comme avant.
+    """
+
+    def __init__(self, customers) -> None:
+        self._last = {fold(c["last_name"]) for c in customers}
+        self._text = (f"Prénoms : {', '.join(sorted({c["first_name"] for c in customers}))}. "
+                      f"Noms : {', '.join(sorted({c["last_name"] for c in customers}))}. Numéro de commande, code postal.")
+
+    def transcribe(self, stt: Any, signal: np.ndarray, sr: int) -> Any:
+        model = getattr(stt, "model", None)
+        if not hasattr(model, "generate") or not hasattr(getattr(stt, "processor", None), "get_prompt_ids"):
+            return stt.transcribe(signal, sr)                     # modèle sans contexte possible (stt-scratch)
+        plain = model.generate
+        prompt = stt.processor.get_prompt_ids(self._text, return_tensors="pt")
+        model.generate = lambda *args, **kw: plain(*args, prompt_ids=prompt, **kw)
+        try:
+            result = stt.transcribe(signal, sr)
+        finally:
+            del model.generate                                    # rend la méthode d'origine de la classe
+        said = f" {fold(result.text)} "
+        if sum(f" {name} " in said for name in self._last) > 1:   # liste recopiée par le modèle : ne jamais la montrer
+            return stt.transcribe(signal, sr)
+        return result
+
+
 # ---------------------------------------------------------------------- voix de l'assistante
 @dataclass
 class Clip:

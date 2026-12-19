@@ -102,6 +102,13 @@ class Composer:
             self._clarify(d, state, memory, offer) if d.kind is A.CLARIFY else \
             self._decision(d, text, state, memory, order, focus)
 
+        if memory.voice and body.question == "identity":     # conseils utiles au micro seulement, avant la question
+            head, dot, question = body.text.rpartition(". ")
+            tips = "Dites le code postal chiffre par chiffre. " if "code_postal" in body.expected else ""
+            if d.kind in (K.IDENTITY_FAILED, K.ASK_REPHRASE, A.CLARIFY):
+                tips += "Vous pouvez aussi répondre avec le bouton clavier. "
+            body.text = f"{head}{dot}{tips}{question}"
+
         prefix = []
         if d.identity_verified_now and d.kind is not K.IDENTITY_VERIFIED:
             customer = self.store.get_customer(state.verified_customer_id)
@@ -167,7 +174,9 @@ class Composer:
             return Reply(self.confirm_question(state.pending_action.action), "confirm")
         if state.deferred_request is not None and not state.is_verified and not state.is_locked:
             missing = self._missing(state)
-            return Reply(f"Pour {request_verb(state.deferred_request)}, il me manque encore "
+            # numéro à redonner : ne pas le citer en le demandant
+            goal = request_verb(state.deferred_request, with_number="numero_commande" not in missing)
+            return Reply(f"Pour {goal}, il me manque encore "
                          f"{join([IDENTITY[f] for f in missing])}. Pouvez-vous me le{'s' if len(missing) > 1 else ''} donner ?",
                          "identity", missing)
         if memory.partial and memory.need:

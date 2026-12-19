@@ -21,7 +21,7 @@ from typing import Any, AsyncIterator, Callable
 
 from agent.conversation import Conversation
 from agent.evidence import clean_transcript
-from agent.voice import Speaker, audio_problem, transcript_problem
+from agent.voice import NameHints, Speaker, audio_problem, transcript_problem
 from api.card import card
 from api.events import Emit, ObservedLogger, stage, translate
 from voice_secretary.audio import to_mono_float32
@@ -94,6 +94,7 @@ class CallManager:
         self._worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="modeles")
         self._waiting = 0
         self.speaker = Speaker(service)
+        self.names = NameHints(json.loads(service.seed_path.read_text(encoding="utf-8"))["customers"])
 
     # ------------------------------------------------------------------ fil unique
     def _reserve(self) -> None:
@@ -211,7 +212,7 @@ class CallManager:
         """`heard` : la dernière question a été entendue jusqu'au bout. Par défaut non : un « oui » fait alors
         reposer la question au lieu d'exécuter l'action."""
         self._begin(call)
-        call.voice = True
+        call.voice = call.conversation.memory.voice = True
 
         def work(emit: Emit) -> dict[str, Any]:
             # Fichier temporaire supprimé avant la transcription : la voix de la personne n'est jamais conservée.
@@ -237,7 +238,9 @@ class CallManager:
         if problem is None:
             stt, t0 = LazyModel(self.service, "stt", call.selection.stt, warnings), time.perf_counter()
             try:
-                result = stt.transcribe(signal, sr)
+                hints = "nom" in call.conversation.memory.expected
+                result = self.names.transcribe(stt, signal, sr) if hints \
+                    else stt.transcribe(signal, sr)
             except Exception as exc:
                 logger.log("error", turn=turn, stage="stt", model=stt.name, message=str(exc))
                 raise

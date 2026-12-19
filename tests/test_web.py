@@ -1,0 +1,74 @@
+"""Interface premium (app/web) : découpage fidèle à la version validée, aucune simulation, aucun texte manquant."""
+
+import re
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+WEB = ROOT / "app" / "web"
+REFERENCE = (ROOT / "demo" / "assistant-vocal-premium.html").read_text(encoding="utf-8")
+JS = {p.name: p.read_text(encoding="utf-8") for p in (WEB / "js").glob("*.js")}
+HTML = (WEB / "index.html").read_text(encoding="utf-8")
+CSS = (WEB / "styles.css").read_text(encoding="utf-8")
+
+
+def test_design_is_the_validated_one():
+    """Styles, balisage et orbe proviennent à l'identique de l'interface validée."""
+    assert CSS.strip() == REFERENCE.split("<style>", 1)[1].split("</style>", 1)[0].strip()
+    body = REFERENCE.split("<body>", 1)[1].split("<script>", 1)[0].strip()
+    assert body in HTML
+    orb = REFERENCE.split("function createOrb", 1)[1].split("/* ====", 1)[0].strip()
+    assert orb in JS["orb.js"]
+
+
+def test_no_simulation_in_the_application():
+    code = "\n".join(JS.values())
+    for forbidden in ("Mock", "simulate", "simuler", "Sara", "Benali", "20250", "SCRIPTS"):
+        assert forbidden not in code, forbidden
+
+
+def test_modules_resolve_and_nothing_is_global():
+    for name, code in JS.items():
+        for target in re.findall(r'from "\./([\w.-]+)"', code):
+            assert target in JS, (name, target)
+        assert not re.search(r"\bwindow\.\w+\s*=[^=]", code), name
+    assert 'type="module" src="js/main.js"' in HTML
+    assert "onload=" not in HTML and "<style" not in HTML        # compatible avec une politique CSP stricte
+
+
+def test_every_element_used_by_the_code_exists():
+    ids = set(re.findall(r'\bid="([\w-]+)"', HTML))
+    assert set(re.findall(r'\$\("([\w-]+)"\)', JS["ui.js"])) <= ids
+    icons = set(re.findall(r'icon\("([\w-]+)"', JS["ui.js"])) | set(re.findall(r'href="#i-([\w-]+)"', HTML))
+    assert {f"i-{i}" for i in icons} <= ids
+
+
+def _dictionary(lang: str) -> dict[str, str]:
+    block = JS["i18n.js"].split(f"const {lang} = {{", 1)[1].split("\n  };", 1)[0]
+    return {a or b: v for a, b, v in re.findall(r'(?:"([\w.]+)"|\b(\w+)): "((?:[^"\\]|\\.)*)"', block)}
+
+
+@pytest.mark.parametrize("lang", ["en", "ar"])
+def test_translations_are_complete(lang):
+    fr, other = _dictionary("fr"), _dictionary(lang)
+    assert len(fr) > 70 and set(fr) == set(other)
+    for key, text in fr.items():                                  # mêmes variables {t}, {id} dans chaque langue
+        assert set(re.findall(r"\{\w+\}", text)) == set(re.findall(r"\{\w+\}", other[key])), key
+    assert all(v.strip() for v in other.values())
+
+
+def test_every_label_exists_in_french():
+    fr = _dictionary("fr")
+    keys = set(re.findall(r'data-t(?:-label|-hint)?="([\w.]+)"', HTML)) | set(re.findall(r'\bt\("([\w.]+)"[,)]', JS["ui.js"]))
+    assert keys <= set(fr), keys - set(fr)
+
+
+def test_only_the_font_comes_from_the_network():
+    urls = set(re.findall(r"https?://([\w.-]+)", HTML + CSS + "\n".join(JS.values())))
+    assert urls <= {"fonts.googleapis.com", "fonts.gstatic.com", "www.w3.org"}, urls
+
+
+def test_every_module_is_preloaded():
+    """Sans préchargement, les modules s'enchaînent et l'interface apparaît par morceaux."""
+    assert set(re.findall(r'rel="modulepreload" href="js/([\w.-]+)"', HTML)) == set(JS) - {"main.js"}

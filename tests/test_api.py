@@ -83,7 +83,7 @@ def test_full_cancellation_by_text(api):
     assert events[-1]["view"]["customer"] is None and events[-1]["view"]["order"] is None
 
     events = api.say(sid, "je veux annuler")
-    assert kinds(events) == ["stage:understanding", "proposal", "decision", "reply", "stage:speaking", "done"]
+    assert kinds(events) == ["stage:understanding", "proposal", "decision", "reply", "stage:speaking", "card", "done"]
     assert events[2]["kind"] == "demander_identite"
 
     view = api.say(sid, IDENTITY)[-1]["view"]
@@ -102,6 +102,21 @@ def test_nothing_is_written_without_confirmation(api):
     api.say(sid, IDENTITY)
     view = api.say(sid, "je ne sais pas")[-1]["view"]
     assert view["order"]["status"] == "en_attente" and view["audit"] == []
+
+
+def test_card_says_only_what_the_server_knows(api):
+    sid, _ = api.start()
+    cards = lambda text: next(e["card"] for e in api.say(sid, text) if e["type"] == "card")  # noqa: E731
+    first = cards("je veux annuler la commande 1042")
+    assert first["request"] == {"action": "annuler", "status": "pending"} and first["order"] == {"id": "1042"}
+    assert first["client"] is None and first["status"] is None and first["identity"] == "pending"
+    asked = cards(IDENTITY)
+    assert asked["request"] == {"action": "annuler", "status": "confirm"} and asked["identity"] == "verified"
+    assert asked["order"] == {"id": "1042", "products": ["Casque audio"], "total_cents": 7900}
+    assert asked["status"] == "en_attente" and asked["executed"] == []
+    done = cards("oui")
+    assert done["request"] == {"action": "annuler", "status": "set"} and done["status"] == "annulee"
+    assert done["executed"] == ["annuler"]
 
 
 def test_order_and_name_stay_hidden_before_verification(api):

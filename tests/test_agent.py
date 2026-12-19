@@ -299,6 +299,10 @@ def test_unclear_order_number_is_asked_again(call, text):
     assert "annulation de la commande 1054" in call.say("1054", Says(I.FOURNIR_IDENTITE)).reply
 
 
+def test_goodbye_ends_the_call_even_if_the_model_misses_it(call):
+    assert "au revoir" in call.say("Non merci, au revoir.", Says(I.HORS_SUJET)).reply
+
+
 def test_replies_follow_the_real_order(tmp_path, scratch):
     call = Call(tmp_path, scratch).identify("1001")
     assert "expédiée" in call.say("où en est ma commande ?").reply

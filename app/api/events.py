@@ -33,7 +33,8 @@ def translate(event: str, data: dict[str, Any], selection, loaded: list[tuple[st
     if event == "user_audio":
         return [stage("transcribing", "stt", selection.stt, loaded)]
     if event == "stt_result":
-        return [{"type": "transcript", "text": data["normalized_text"], "raw": data["text"], "model": data["model"]},
+        return [{"type": "transcript", "text": data["normalized_text"], "raw": data["text"], "model": data["model"],
+                 "rejected": data.get("rejected")},
                 stage("understanding", "nlu", selection.nlu, loaded)]
     if event == "nlu_result":
         result = data.get("result") or {}

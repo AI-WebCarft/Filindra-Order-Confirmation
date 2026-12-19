@@ -9,7 +9,7 @@ configuration ne sont pas modifiés.
 | 2 | Découpage en modules (`app/web/`), moteur fictif retiré | fait |
 | 3 | Serveur local et API (`app/server.py`, `app/api/`) | fait |
 | 4 | Tour vocal côté serveur : contexte, ambiguïté, confirmation, réponses composées, nombres prononcés | fait, testé sur **fichiers audio** |
-| 5 | Micro, silences, lecture, orbe et carte réels dans l'interface ; texte de confidentialité exact | à faire |
+| 5 | Micro, silences, lecture, orbe et carte réels dans l'interface ; texte de confidentialité exact | fait ; **essai au microphone à valider** |
 | 6 | Interruption réelle, écho, faux déclenchements ; événement d'interruption au journal | à faire |
 | 7 | Journal, Comparaison, Réglages, À propos | à faire |
 | 8 | Vitesse et mémoire (10 tours, puis 3 appels de suite) | à faire |
@@ -19,8 +19,24 @@ configuration ne sont pas modifiés.
 
 ## Lancer
 `.venv\Scripts\python.exe app\server.py`, puis <http://127.0.0.1:7860>. Même port que Gradio : les deux applications ne
-tournent pas ensemble. **Jusqu'à l'étape 5, la page affiche « Connexion perdue » au démarrage d'un appel** : utiliser
-Gradio pour les démonstrations.
+tournent pas ensemble. Le navigateur demande l'accès au micro au démarrage de l'appel ; un casque évite l'écho. Fermer les
+onglets inutiles : viser 2 Go de RAM libre **avant** de lancer le serveur (il en prend environ 0,25 ; Whisper exige 1,5 Go
+libres au moment de son chargement).
+
+## Interface (`app/web/`)
+| Fichier | Rôle |
+|---|---|
+| `js/engine.js` | Enchaîne écoute → serveur → voix → écoute ; erreurs et reprises |
+| `js/sound.js`, `worklet/capture.js` | Micro, lecture de la voix, sons de l'interface |
+| `js/vad.js` | Début et fin de parole d'après le volume ; WAV |
+| `js/ui.js`, `js/orb.js`, `js/i18n.js` | Affichage, orbe, textes (français, anglais, arabe) |
+
+- **Fin de phrase** : 0,9 s de silence, 1,4 s quand un numéro ou un nom est attendu. Le seuil suit le bruit de fond.
+- **Le micro n'écoute pas pendant que l'assistante parle** (étape 6). Toucher l'orbe arrête la voix : la question est alors
+  considérée comme non entendue et un « oui » la fait reposer. Une action déjà exécutée le reste.
+- **Après une coupure, une demande n'est jamais envoyée deux fois** : l'état du serveur est lu d'abord.
+- L'orbe suit le volume réel de la personne ou de l'assistante ; la carte vient du serveur (`app/api/card.py`).
+- La conversation est en français ; la langue choisie ne change que l'interface.
 
 ## API
 | Point d'accès | Rôle |
@@ -40,7 +56,7 @@ Gradio pour les démonstrations.
 
 **Étapes** : réponse en flux, une ligne JSON par étape, dans l'ordre réel du traitement :
 `session`, `stage` (`transcribing`, `understanding`, `speaking`, avec `loading` si le modèle doit être chargé),
-`transcript`, `proposal`, `decision`, `reply`, `audio` (une par phrase, dès qu'elle est prête), puis `done` (vue complète) ou `error` (`code` : `memory`, `audio`, `model`,
+`transcript`, `proposal`, `decision`, `reply`, `card` (carte « Demande en cours »), `audio` (une par phrase, dès qu'elle est prête), puis `done` (vue complète) ou `error` (`code` : `memory`, `audio`, `model`,
 `internal`). Les erreurs connues avant le traitement utilisent un code HTTP et `{code, message}`.
 
 ## Assistante (`app/agent/`)
@@ -70,6 +86,13 @@ car Whisper-base n'a jamais restitué correctement le code postal de ces voix de
 - Transcription : 1,5 à 3,2 s. Première phrase audible : 3,9 à 11 s après l'envoi ; accueil à froid : 19 s.
 - « Oui » après une question annexe, puis « oui » avant la fin de la question : question reposée, aucune écriture.
 - Si la RAM manque (moins de 1,5 Go libres pour Whisper), le tour échoue avec un message clair ; l'appel reste ouvert.
+
+### Essais de l'étape 5 (19/12/2026)
+- **Page complète avec de faux modèles et un son injecté à la place du micro** : accueil, capture, détection de fin de
+  phrase, carte, masquage, annulation exécutée, micro coupé, micro refusé, clavier, interruption par l'orbe, raccrocher.
+- **Vrais modèles, son injecté** : accueil dit par MMS dans la page, phrase captée et envoyée, puis Whisper refusé par le
+  garde-fou (0,8 Go libres) : message clair, appel conservé. **Aucun appel complet avec les vrais modèles dans la page.**
+- **Jamais essayé** : vrai microphone, voix humaine, écho des haut-parleurs. Les seuils de `vad.js` restent à régler.
 
 ## Données conservées
 | Donnée | Conservation |

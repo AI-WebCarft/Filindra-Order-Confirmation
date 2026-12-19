@@ -315,6 +315,9 @@ def interpret(text: str, raw: NLUResult, state: DialogueState, memory: Memory, o
         if not ev.is_question(text) and not faq.answer(sujet) and not faq.answer(text):
             return ask("non_compris")
         return result(I.QUESTION_FAQ, {S.SUJET: sujet if faq.answer(sujet) else question})
+    if raw.intent in (I.HORS_SUJET, I.SALUTATION) and re.search(r"\bau revoir$", f):
+        notes.append(f"{raw.intent.value} proposé, « au revoir » entendu")
+        return result(I.AU_REVOIR)
     if raw.intent is I.AU_REVOIR and not re.search(r"\b(?:au revoir|a bientot|bonne (?:journee|soiree)|c est tout|adieu|merci|salut)\b", f):
         return ask("non_compris")
     if raw.intent is I.AFFIRMER:

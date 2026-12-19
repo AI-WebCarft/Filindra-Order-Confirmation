@@ -1,6 +1,8 @@
 """Interface premium (app/web) : découpage fidèle à la version validée, aucune simulation, aucun texte manquant."""
 
 import re
+import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -34,6 +36,7 @@ def test_modules_resolve_and_nothing_is_global():
             assert target in JS, (name, target)
         assert not re.search(r"\bwindow\.\w+\s*=[^=]", code), name
     assert 'type="module" src="js/main.js"' in HTML
+    assert "../worklet/capture.js" in JS["sound.js"] and (WEB / "worklet" / "capture.js").exists()
     assert "onload=" not in HTML and "<style" not in HTML        # compatible avec une politique CSP stricte
 
 
@@ -46,7 +49,7 @@ def test_every_element_used_by_the_code_exists():
 
 def _dictionary(lang: str) -> dict[str, str]:
     block = JS["i18n.js"].split(f"const {lang} = {{", 1)[1].split("\n  };", 1)[0]
-    return {a or b: v for a, b, v in re.findall(r'(?:"([\w.]+)"|\b(\w+)): "((?:[^"\\]|\\.)*)"', block)}
+    return {a or b: v for a, b, v in re.findall(r'(?:"([\w.-]+)"|\b(\w+)): "((?:[^"\\]|\\.)*)"', block)}
 
 
 @pytest.mark.parametrize("lang", ["en", "ar"])
@@ -62,6 +65,26 @@ def test_every_label_exists_in_french():
     fr = _dictionary("fr")
     keys = set(re.findall(r'data-t(?:-label|-hint)?="([\w.]+)"', HTML)) | set(re.findall(r'\bt\("([\w.]+)"[,)]', JS["ui.js"]))
     assert keys <= set(fr), keys - set(fr)
+
+
+def test_every_value_sent_by_the_server_has_a_label():
+    """Carte, erreurs et bilan : aucune clé technique ne doit apparaître à l'écran."""
+    from voice_secretary.orders.actions import ActionType
+    from voice_secretary.orders.models import DELIVERY_SLOTS, OrderStatus
+
+    keys = {f"v.{v}" for v in [*(a.value for a in ActionType), *(s.value for s in OrderStatus), *DELIVERY_SLOTS, "modifier", "suivi"]}
+    keys |= {f"e.{c}{end}" for c in ("connection", "memory", "audio", "model", "internal", "session", "voice", "mic") for end in ("", ".act")}
+    keys |= {f"id.{i}" for i in ("none", "pending", "verified", "locked")} | {f"sum.{o}" for o in ("cancelled", "confirmed", "modified", "none")}
+    keys |= {f"s.{s}" for s in ("loading", "listening", "thinking", "speaking", "interrupted")}
+    assert keys <= set(_dictionary("fr")), keys - set(_dictionary("fr"))
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="Node absent : tests JavaScript ignorés")
+@pytest.mark.parametrize("name", ["vad", "engine"])
+def test_javascript(name):
+    run = subprocess.run(["node", "--test", str(ROOT / "tests" / "web" / f"{name}.test.mjs")], capture_output=True, text=True,
+                         encoding="utf-8", timeout=60)
+    assert run.returncode == 0, run.stdout[-3000:] + run.stderr[-1000:]
 
 
 def test_only_the_font_comes_from_the_network():

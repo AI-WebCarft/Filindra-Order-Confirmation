@@ -22,6 +22,7 @@ from typing import Any, AsyncIterator, Callable
 from agent.conversation import Conversation
 from agent.evidence import clean_transcript
 from agent.voice import Speaker, audio_problem, transcript_problem
+from api.card import card
 from api.events import Emit, ObservedLogger, stage, translate
 from voice_secretary.audio import to_mono_float32
 from voice_secretary.pipeline import PipelineResult
@@ -229,7 +230,8 @@ class CallManager:
     def _listen(self, call: Call, emit: Emit, signal, sr: int, heard: bool) -> dict[str, Any]:
         logger, turn = call.session.logger, call.session.state.turn_index + 1
         seconds = signal.size / sr
-        logger.log("user_audio", turn=turn, duration_s=seconds, sample_rate=sr, question_heard=heard)
+        peak = float(abs(signal).max()) if signal.size else 0.0          # aide au réglage du micro ; aucun son gardé
+        logger.log("user_audio", turn=turn, duration_s=seconds, sample_rate=sr, question_heard=heard, peak=round(peak, 4))
         warnings: list[str] = []
         problem = audio_problem(signal, sr)
         if problem is None:
@@ -268,6 +270,7 @@ class CallManager:
         if turn.client_text:
             call.session.history.append({"role": "user", "content": turn.client_text})
         call.session.history.append({"role": "assistant", "content": turn.reply})
+        emit({"type": "card", "card": card(call.session, call.conversation._order())})    # avant la voix, plus lente
         result = PipelineResult(stt, turn, None, None, {**timings, **turn.timings})
         return self._speak(call, emit, result, turn.reply, warnings)
 
@@ -302,6 +305,7 @@ class CallManager:
         view.pop("audio")
         view["audio_urls"] = urls
         view["customer"] = customer.full_name if customer else None
+        view["card"] = card(session, call.conversation._order())
         view["question"] = call.conversation.memory.question
         view["selection"] = vars(call.selection).copy()
         return view

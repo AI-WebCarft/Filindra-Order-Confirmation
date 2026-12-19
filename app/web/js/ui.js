@@ -12,10 +12,10 @@ export function startUI(engine) {
   const calm = () => reducedMq.matches;
 
   const FIELDS = ["request", "order", "status", "delivery", "client"];
-  const MODELS = { scratch: ["From scratch", "wave"], pretrained: ["Pretrained", "layers"] };
+  const MODELS = { recommended: ["m.recommended.name", "mic"], scratch: ["m.scratch.name", "wave"], pretrained: ["m.pretrained.name", "layers"] };
   const GLIDE = 800;
-  /* état unique de l'interface ; state.model est la valeur à transmettre au backend */
-  const state = { model: "scratch", loading: false, phase: "idle", voice: "idle", theme: store.get("va-theme"), fields: {}, identity: "none", mic: "off", banner: null, seconds: 0, outcome: null, history: [], callLang: "fr" };
+  /* état unique de l'interface ; state.model est l'un des choix groupés donnés par /api/status */
+  const state = { model: "recommended", server: null, typing: false, detail: null, loading: false, phase: "idle", voice: "idle", theme: store.get("va-theme"), fields: {}, identity: "none", mic: "off", banner: null, seconds: 0, outcome: null, history: [], callLang: "fr" };
   const app = $("app"), orbEl = $("orb");
   if (I18n.LANGS[store.get("va-lang")]) I18n.lang = store.get("va-lang");
   let token = 0, clock = 0;
@@ -31,7 +31,7 @@ export function startUI(engine) {
   function fieldText(f) {
     const v = state.fields[f]?.value;
     if (v == null) return "";
-    if (f === "order") return t("v.order", { id: `\u2066${mask("order", v.id)}\u2069` }) + (v.product ? ` · ${t("v." + v.product)}` : "");
+    if (f === "order") return t("v.order", { id: `\u2066${mask("order", v.id)}\u2069` }) + (v.products?.length ? ` · ${v.products.join(", ")}` : "");
     return f === "client" ? v : t("v." + v);
   }
   function renderCard() {
@@ -46,7 +46,7 @@ export function startUI(engine) {
     }
     $("identity").dataset.state = state.identity; $("identity-text").textContent = t("id." + state.identity);
     $("empty").classList.toggle("on", state.phase === "idle");
-    const done = state.phase === "end" && state.outcome === "cancelled";
+    const done = state.phase === "end" && state.outcome !== "none";
     $("done").classList.toggle("on", done); $("request").classList.toggle("finished", done);
   }
   function flash(el) { el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash"); }
@@ -119,14 +119,16 @@ export function startUI(engine) {
   }
 
   /* ---------- rendus dépendant de la langue ou de l'état */
+  const euros = (cents) => new Intl.NumberFormat(I18n.lang === "en" ? "en" : "fr", { style: "currency", currency: "EUR" }).format(cents / 100);
   const clockText = () => `${Math.floor(state.seconds / 60)}:${String(state.seconds % 60).padStart(2, "0")}`;
   function renderLive() { $("live-text").textContent = t("live", { t: clockText() }); }
   function renderVoice() {
     const box = $("state"), old = box.querySelector("span:not(.out)"), key = state.phase === "call" && state.voice !== "idle" ? state.voice : null;
-    const id = key + I18n.lang; if (old?.dataset.k === id) return;
+    const silent = key === "listening" && (state.mic !== "on" || state.typing);      // rien n'écoute : on le dit
+    const id = key + silent + I18n.lang; if (old?.dataset.k === id) return;
     if (old) { old.classList.add("out"); setTimeout(() => old.remove(), 170); }
     if (!key) return;
-    const s = document.createElement("span"); s.dataset.k = id; s.textContent = t("s." + key);
+    const s = document.createElement("span"); s.dataset.k = id; s.textContent = t(silent ? "s.write" : "s." + key);
     if (key === "speaking") { const h = document.createElement("small"); h.textContent = ` · ${t("s.hint")}`; s.append(h); }
     box.append(s);
   }
@@ -136,7 +138,7 @@ export function startUI(engine) {
     $("sound").innerHTML = icon(Sound.enabled ? "sound" : "nosound"); label($("sound"), t(Sound.enabled ? "sound.off" : "sound.on")); $("sound").setAttribute("aria-pressed", Sound.enabled);
     $("mic").innerHTML = icon(state.mic === "on" ? "mic" : "nomic"); label($("mic"), t(state.mic === "on" ? "mic.mute" : state.mic === "wait" ? "mic.wait" : "mic.on")); $("mic").setAttribute("aria-busy", state.mic === "wait"); $("mic").setAttribute("aria-pressed", state.mic === "on");
     label(orbEl, t("interrupt"));
-    const [name, ic] = MODELS[state.model];
+    const name = t(MODELS[state.model][0]), ic = MODELS[state.model][1];
     $("model-btn").innerHTML = `${icon(ic)}<span>${name}</span>${state.loading ? `<span class="state" role="status">${t("loading")}</span>` : ""}${icon("chev", "chev")}`;
     $("model-btn").setAttribute("aria-label", `${t("model")} : ${name}${state.loading ? ", " + t("loading") : ""}`);
     $("lang-btn").textContent = I18n.LANGS[I18n.lang][1]; $("lang-btn").setAttribute("aria-label", `${t("lang")} : ${I18n.LANGS[I18n.lang][0]}`);
@@ -147,7 +149,7 @@ export function startUI(engine) {
     const b = state.banner; $("banner").classList.toggle("on", !!b); $("banner").inert = !b;
     if (b) { $("banner-text").textContent = t(b === "retrying" ? "e.retrying" : "e." + b); $("banner-act").hidden = b === "retrying"; if (b !== "retrying") $("banner-act").textContent = t(`e.${b}.act`); }
   }
-  function renderSummary() { if (state.outcome) { $("summary-title").textContent = t("sum." + state.outcome); $("summary-text").textContent = t("sum.text", { t: clockText() }); } }
+  function renderSummary() { if (state.outcome) { $("summary-title").textContent = t("sum." + state.outcome); const o = state.detail; $("summary-text").textContent = t("sum.text", { t: clockText() }) + (o?.products ? ` · ${o.products.join(", ")}, ${euros(o.total_cents)}` : ""); } }
   function renderAll() {
     const r = document.documentElement; r.lang = I18n.tag(); r.dir = I18n.dir(); document.title = t("title");
     for (const el of document.querySelectorAll("[data-t]")) el.textContent = t(el.dataset.t);
@@ -181,37 +183,45 @@ export function startUI(engine) {
     return { render };
   }
   const modelMenu = createMenu($("model-btn"), $("model-menu"), {
-    items: () => Object.entries(MODELS).map(([id, [name, ic]]) => [id, `${icon(ic)}<span><b>${name}</b><small>${t("m." + id)}</small></span><span class="badge">${t("ready")}</span>`]),
+    items: () => Object.entries(MODELS).map(([id, [name, ic]]) => [id, `${icon(ic)}<span><b>${t(name)}</b><small>${modelText(id)}</small></span><span class="badge">${t(modelState(id))}</span>`]),
     current: () => state.model, pick: setModel,
   });
   const langMenu = createMenu($("lang-btn"), $("lang-menu"), {
     items: () => Object.entries(I18n.LANGS).map(([id, [name, , tag]]) => [id, `<span>${name}</span>`, `lang="${tag}"`]),
     current: () => I18n.lang, pick: (id) => { I18n.lang = id; store.set("va-lang", id); renderAll(); requestAnimationFrame(resized); },
   });
+  /* modèles réellement utilisés par ce choix, et s'ils tiennent dans la mémoire libre en ce moment */
+  const preset = (id) => { const p = state.server?.presets[id]; return p && { stt: p.stt, nlu: p.nlu, tts: p.tts }; };
+  const modelText = (id) => { const p = preset(id); return p ? `${p.stt} · ${p.nlu} · ${p.tts}` : t("m." + id); };
+  function modelState(id) {
+    const p = preset(id); if (!p) return "m.unknown";
+    const loaded = state.server.loaded.map((x) => x.name);
+    const need = Object.entries(p).map(([kind, name]) => loaded.includes(name) ? 0 : state.server.models[kind].find((m) => m.name === name).required_gb);
+    return Math.max(...need) <= state.server.ram_free_gb ? "ready" : "m.ram";
+  }
+  async function refreshModels() { try { state.server = await engine.status(); } catch { state.server = null; } if (!$("model-menu").classList.contains("open")) modelMenu.render(); else for (const o of $("model-menu").children) { o.querySelector("small").textContent = modelText(o.dataset.id); o.querySelector(".badge").textContent = t(modelState(o.dataset.id)); } }
+  $("model-btn").addEventListener("click", refreshModels);
   let loads = 0;
   async function setModel(id) {
     if (id === state.model) return;
     const n = ++loads;
     state.model = id; state.loading = true; modelMenu.render(); renderControls();
-    await engine.loadModel(id);
+    if (!state.server) await refreshModels();
+    if (preset(id)) await engine.loadModels(preset(id));
     if (n === loads) { state.loading = false; renderControls(); }
   }
 
   /* ---------- orbe et boucle d'animation unique */
   const orb = createOrb(orbEl, calm);
-  let raf = 0, last = 0, loud = 0;
+  let raf = 0, last = 0;
   function frame(now) {
     const dt = Math.min((now - last) / 1000, .05); last = now;
-    const mic = state.mic === "on" ? Sound.micLevel() : 0;
-    loud = state.voice === "speaking" && mic > .35 ? loud + dt : 0;          // parler par-dessus l'assistante l'interrompt
-    if (loud > .25) { loud = 0; interrupt(); }
-    orb.step(dt, state.voice === "listening" || state.voice === "idle" ? mic : 0);
+    orb.step(dt, engine.level);                                              // volume réel : voix de la personne ou de l'assistante
     stepScroll(dt);
     raf = requestAnimationFrame(frame);
   }
   function loop() {                                                          // arrêtée si l'onglet est masqué ou le mouvement réduit
     cancelAnimationFrame(raf);
-    engine.setPaused(document.hidden);
     if (calm()) { orb.setState(orb.state); follow(lastWord); } else if (!document.hidden) { last = performance.now(); raf = requestAnimationFrame(frame); }
   }
   function resized() {
@@ -228,26 +238,29 @@ export function startUI(engine) {
     $("dock").inert = p !== "call"; $("summary").inert = p !== "end"; $("begin-box").inert = p !== "idle";
     renderCard(); renderVoice();
   }
-  function setVoice(s) { state.voice = s; orb.setState(s); renderVoice(); }
+  function setVoice(s) { state.voice = s; orb.setState(s === "loading" ? "thinking" : s); renderVoice(); }
   function setBanner(b) { state.banner = b; renderBanner(); }
   function keyboard(on) {
-    $("keys-fold").classList.toggle("on", on); $("keys-fold").inert = !on; $("keys-btn").setAttribute("aria-pressed", on); engine.setManual(on);
+    $("keys-fold").classList.toggle("on", on); $("keys-fold").inert = !on; $("keys-btn").setAttribute("aria-pressed", on); state.typing = on; engine.setManual(on); renderVoice();
     if (on) $("keys-input").focus({ preventScroll: true });
   }
   async function startCall() {
     if (state.phase !== "idle" || state.loading) return;
     const id = ++token;
-    state.callLang = I18n.lang; state.seconds = 0; state.outcome = null; renderLive(); setPhase("call"); Sound.play("start");
+    state.callLang = "fr"; state.seconds = 0; state.detail = null;             // les modèles ne parlent que français
+    state.outcome = null; renderLive(); setPhase("call"); Sound.play("start");
     clearInterval(clock); clock = setInterval(() => { if (!document.hidden && state.banner !== "connection") { state.seconds++; renderLive(); } }, 1000);
     $("hang").focus({ preventScroll: true });
     await wait(calm() ? 0 : GLIDE + 40); if (id !== token) return;
-    app.classList.add("talking");
-    engine.start({ lang: state.callLang });
+    app.classList.add("talking"); setVoice("loading");
+    const first = toggleMic(), models = refreshModels();                        // l'autorisation est demandée avant que l'assistante parle
+    await Promise.all([first, models]); if (id !== token) return;
+    engine.start({ voice: state.mic === "on", models: preset(state.model) });
   }
-  function closeLine() { clearInterval(clock); engine.stop(); Sound.closeMic(); state.mic = "off"; setBanner(null); keyboard(false); renderControls(); }
-  function endCall(outcome) {                                                // fin normale : le résultat reste affiché
+  function closeLine() { clearInterval(clock); engine.stop(); state.mic = "off"; setBanner(null); keyboard(false); renderControls(); }
+  function endCall(outcome, order) {                                                // fin normale : le résultat reste affiché
     const focused = $("dock").contains(document.activeElement) || document.activeElement === orbEl;
-    closeLine(); state.outcome = outcome; setVoice("idle"); setPhase("end"); renderSummary(); Sound.play("end");
+    closeLine(); state.outcome = outcome; state.detail = order; setVoice("idle"); setPhase("end"); renderSummary(); Sound.play("end");
     if (focused) $("again").focus({ preventScroll: true });
   }
   async function reset() {                                                   // raccrocher ou nouvel appel : retour au centre
@@ -261,15 +274,15 @@ export function startUI(engine) {
   }
   function interrupt() { if (state.voice === "speaking") { engine.interrupt(); Sound.play("cut"); } }
   async function toggleMic() {
-    if (state.mic === "on") { state.mic = "muted"; return renderControls(); }
+    if (state.mic === "on" || state.mic === "muted") { state.mic = state.mic === "on" ? "muted" : "on"; engine.muteMic(state.mic === "muted"); renderVoice(); return renderControls(); }
     if (state.mic === "wait") return;                                         // autorisation ou ouverture en cours
     const id = token; state.mic = "wait"; renderControls();
     try {
-      if (!Sound.micOpen) await Sound.openMic();
-      if (id !== token || state.phase !== "call") return Sound.closeMic();
+      await engine.openMic();
+      if (id !== token || state.phase !== "call") { if (state.phase !== "call") engine.stop(); return; }
       state.mic = "on"; if (state.banner === "mic") setBanner(null);
     } catch { if (id === token) { state.mic = "off"; if (state.phase === "call" && !state.banner) setBanner("mic"); } }
-    renderControls();
+    renderVoice(); renderControls();
   }
   async function copyTranscript() {
     const text = state.history.map((m) => `${t(m.who, {}, state.callLang)} : ${plain(m)}${m.cut ? ` — ${t("cut", {}, state.callLang)}` : ""}`).join("\n");
@@ -284,21 +297,26 @@ export function startUI(engine) {
   engine.on.onUserSpeech = (e) => speech(e, "client");
   engine.on.onAssistantReply = (e) => speech(e, "agent");
   function speech({ id, delta, final, interrupted }, who) {
-    if (delta) { addWord(message(id, who), delta); orb.kick(.55 + Math.min(delta.text.length, 9) * .05); }
+    if (delta) addWord(message(id, who), delta);
     if (final) finish(id, who, interrupted);
   }
   engine.on.onFieldUpdate = ({ field, value, status, source }) => {
     if (field === "identity") {
-      state.identity = status === "set" ? "verified" : "pending"; renderCard();
+      state.identity = value; renderCard();
       if (status === "set") { maskTranscript(); Sound.play("cut"); }
       if (source) link(source, $("identity"));
       return;
     }
-    state.fields[field] = { value, status }; renderCard(); flash(rows[field]);
+    state.fields[field] = { value, status }; renderCard(); if (value == null) return;
+    flash(rows[field]);
     if (source) link(source, rows[field]);
   };
-  engine.on.onStateChange = ({ state: s, outcome }) => (s === "ended" ? endCall(outcome) : setVoice(s));
-  engine.on.onError = ({ code }) => { if (state.phase === "call") { setBanner(code); orb.setState("idle"); } };
+  engine.on.onStateChange = ({ state: s, outcome, order }) => (s === "ended" ? endCall(outcome, order) : setVoice(s));
+  engine.on.onError = ({ code }) => {
+    if (state.phase !== "call") return;
+    if (code === "mic") { state.mic = "off"; renderControls(); } else if (code !== "voice") setVoice("idle");
+    setBanner(code); renderVoice();
+  };
 
   /* ---------- commandes */
   $("begin").addEventListener("click", startCall);
@@ -307,10 +325,12 @@ export function startUI(engine) {
   orbEl.addEventListener("click", interrupt);
   $("mic").addEventListener("click", toggleMic);
   $("keys-btn").addEventListener("click", () => keyboard($("keys-btn").getAttribute("aria-pressed") !== "true"));
-  $("keys").addEventListener("submit", (e) => { e.preventDefault(); engine.sendText($("keys-input").value); $("keys-input").value = ""; });
+  $("keys").addEventListener("submit", (e) => { e.preventDefault(); if (engine.sendText($("keys-input").value)) { $("keys-input").value = ""; if (state.banner) setBanner(null); } });
   $("banner-act").addEventListener("click", async () => {
     if (state.banner === "mic") { setBanner(null); return keyboard(true); }
-    const id = token; setBanner("retrying"); await engine.retry(); if (id === token) { setBanner(null); orb.setState(state.voice); }
+    if (state.banner === "voice") return setBanner(null);
+    if (state.banner === "session") return reset();
+    const id = token; setBanner("retrying"); await engine.retry(); if (id === token && state.banner === "retrying") setBanner(null);
   });
   $("copy").addEventListener("click", copyTranscript);
   $("sound").addEventListener("click", () => { Sound.toggle(); renderControls(); });
@@ -327,5 +347,6 @@ export function startUI(engine) {
   orbEl.style.transition = "none"; resized(); void orbEl.offsetWidth; orbEl.style.transition = "";
   const ro = new ResizeObserver(resized); ro.observe($("main")); ro.observe(view);
   document.fonts?.ready.then(resized);
-  loop();
+  loop(); refreshModels();
+  addEventListener("pagehide", () => engine.stop());                           // onglet fermé : l'appel est raccroché
 }

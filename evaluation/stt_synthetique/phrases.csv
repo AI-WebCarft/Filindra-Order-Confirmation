@@ -1,0 +1,65 @@
+jeu,id,attendu,numero,code_postal,nom,texte
+reglage,r01,,,,,"Bonjour, je voudrais savoir où en est ma commande."
+reglage,r02,,,,,"Je souhaite annuler ma commande, s'il vous plaît."
+reglage,r03,,,,,Est-ce que je peux changer l'adresse de livraison ?
+reglage,r04,,,,,Combien coûte la livraison à domicile ?
+reglage,r05,,,,,Je préfère être livrée le soir.
+reglage,r06,,,,,Passez-moi un conseiller.
+reglage,r07,,,,,"Oui, c'est exact."
+reglage,r08,,,,,"Non, ce n'est pas ça."
+reglage,r09,,,,,J'aimerais modifier la quantité de casques.
+reglage,r10,,,,,"Merci beaucoup, au revoir."
+reglage,r11,numero_commande,1054,,,C'est la commande mille cinquante-quatre.
+reglage,r12,numero_commande,1067,,,"Un, zéro, six, sept."
+reglage,r13,numero_commande,1081,,,Mille quatre-vingt-un.
+reglage,r14,numero_commande,3218,,,Le numéro est trois mille deux cent dix-huit.
+reglage,r15,code_postal,,20250,,Vingt mille deux cent cinquante.
+reglage,r16,code_postal,,75011,,"Sept, cinq, zéro, un, un."
+reglage,r17,code_postal,,40000,,Mon code postal est quarante mille.
+reglage,r18,code_postal,,34070,,"Code postal trois, quatre, zéro, sept, zéro."
+reglage,r19,nom,,,Sara Benali,Sara Benali.
+reglage,r20,nom,,,Omar Ziani,Je m'appelle Omar Ziani.
+reglage,r21,nom,,,Mehdi Haddad,Au nom de Mehdi Haddad.
+reglage,r22,nom,,,Camille Rousseau,Camille Rousseau.
+reglage,r23,nom,,,Pierre Lacombe,Mon nom est Pierre Lacombe.
+reglage,r24,nom|code_postal,,40000,Salma Idrissi,"Salma Idrissi, code postal quarante mille."
+reglage,r25,nom|code_postal,,20250,Robin Ballet,"Robin Ballet, code postal deux, zéro, deux, cinq, zéro."
+reglage,r26,numero_commande|nom|code_postal,1042,20250,Sara Benali,"Commande mille quarante-deux, Sara Benali, code postal vingt mille deux cent cinquante."
+reglage,r27,nom,,,,"Je ne connais pas le numéro, passez-moi quelqu'un."
+reglage,r28,code_postal,,,,"Attendez, je cherche."
+evaluation,e01,,,,,"Bonjour, j'ai une question sur ma livraison."
+evaluation,e02,,,,,"Je ne veux plus de ma commande, annulez-la."
+evaluation,e03,,,,,Quand est-ce que je vais recevoir mon colis ?
+evaluation,e04,,,,,Je voudrais être livré le matin plutôt que le soir.
+evaluation,e05,,,,,Comment faire pour renvoyer un article ?
+evaluation,e06,,,,,Quels moyens de paiement acceptez-vous ?
+evaluation,e07,,,,,Je voudrais parler à une vraie personne.
+evaluation,e08,,,,,"Oui, je confirme."
+evaluation,e09,,,,,"Non, laissez tomber."
+evaluation,e10,,,,,"Finalement, je garde ma commande."
+evaluation,e11,,,,,Mettez trois exemplaires à la place d'un seul.
+evaluation,e12,,,,,"Au revoir, bonne journée."
+evaluation,e13,numero_commande,1037,,,"Ma commande, c'est la mille trente-sept."
+evaluation,e14,numero_commande,1058,,,"Un, zéro, cinq, huit."
+evaluation,e15,numero_commande,1072,,,Mille soixante-douze.
+evaluation,e16,numero_commande,2940,,,Deux mille neuf cent quarante.
+evaluation,e17,numero_commande,1049,,,"Numéro un, zéro, quatre, neuf."
+evaluation,e18,numero_commande,1001,,,La commande mille un.
+evaluation,e19,code_postal,,69003,,Soixante-neuf mille trois.
+evaluation,e20,code_postal,,30000,,"Trois, zéro, zéro, zéro, zéro."
+evaluation,e21,code_postal,,13008,,C'est le treize mille huit.
+evaluation,e22,code_postal,,59800,,"Cinq, neuf, huit, zéro, zéro."
+evaluation,e23,code_postal,,10000,,"Mon code postal, c'est dix mille."
+evaluation,e24,code_postal,,90060,,"Neuf, zéro, zéro, six, zéro."
+evaluation,e25,nom,,,Karim Alaoui,Karim Alaoui.
+evaluation,e26,nom,,,Nadia Bennani,Nadia Bennani.
+evaluation,e27,nom,,,Youssef El Amrani,Je suis Youssef El Amrani.
+evaluation,e28,nom,,,Claire Moreau,Mon nom est Claire Moreau.
+evaluation,e29,nom,,,Hélène Garnier,Hélène Garnier.
+evaluation,e30,nom,,,Thomas Verdier,Au nom de Thomas Verdier.
+evaluation,e31,nom,,,Samir Kaddouri,Samir Kaddouri.
+evaluation,e32,nom|code_postal,,30000,Nadia Bennani,"Nadia Bennani, code postal trente mille."
+evaluation,e33,nom|code_postal,,44000,Hélène Garnier,"Hélène Garnier, code postal quatre, quatre, zéro, zéro, zéro."
+evaluation,e34,numero_commande|nom|code_postal,1037,10000,Karim Alaoui,"Commande mille trente-sept, Karim Alaoui, code postal dix mille."
+evaluation,e35,nom,,,,Je préfère parler à un conseiller.
+evaluation,e36,code_postal,,,,Je ne m'en souviens plus.

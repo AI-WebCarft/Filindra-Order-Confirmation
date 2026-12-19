@@ -77,13 +77,15 @@ def test_method_is_restored_after_an_error():
 def test_hints_only_when_the_name_is_expected(api, monkeypatch):  # noqa: F811
     used = []
     real = api.calls.names.transcribe
-    monkeypatch.setattr(api.calls.names, "transcribe", lambda *a: used.append(1) or real(*a))
+    monkeypatch.setattr(api.calls.names, "transcribe", lambda *a: used.append(a[3]) or real(*a))
     sid, _ = api.start()
     api.speak(sid, wav())
-    assert not used
     api.calls._calls[sid].conversation.memory.expected = ["nom"]
     api.speak(sid, wav())
-    assert used
+    assert used == [(), ("nom",)]
+    stt = Whisper()
+    NameHints(CUSTOMERS).transcribe(stt, np.zeros(10), 16000, ("code_postal",))
+    assert stt.seen == [None]
 
 
 def test_after_a_refusal_the_number_is_not_quoted_and_the_keyboard_is_offered(api):  # noqa: F811
@@ -93,7 +95,7 @@ def test_after_a_refusal_the_number_is_not_quoted_and_the_keyboard_is_offered(ap
     api.say(sid, "Je veux annuler la commande 1042")
     assert "Robin Dupont" in reply(api.say(sid, "Robin Dupont, 20250"))
     refused = reply(api.say(sid, "oui"))
-    assert "Il vous reste 2 essais" in refused and "bouton clavier" in refused and refused.endswith("?")
+    assert "Il vous reste 2 essais" in refused and "au clavier" in refused and refused.endswith("?")
     again = reply(api.say(sid, "blabla blibli blublu truc machin"))
     assert "1042" not in again, again
 

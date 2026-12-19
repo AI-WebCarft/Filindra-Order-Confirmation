@@ -1,0 +1,2773 @@
+{
+ "jeu": "evaluation",
+ "modele": "avant",
+ "chargement_s": 2.93,
+ "memoire_go": 0.39,
+ "latence_mediane_s": 0.025,
+ "latence_p95_s": 0.038,
+ "rtf": 0.01,
+ "calme": {
+  "n": 108,
+  "wer": 0.557,
+  "cer": 0.258,
+  "vides": 2,
+  "nombres": 0.0784313725490196,
+  "numero_exact": "0/21",
+  "numero_faux": 5,
+  "code_postal_exact": "1/27",
+  "code_postal_faux": 9,
+  "nom_exact": "0/30",
+  "nom_faux": 19
+ },
+ "bruit_12_dB": {
+  "n": 108,
+  "wer": 0.89,
+  "cer": 0.579,
+  "vides": 4,
+  "nombres": 0.0,
+  "numero_exact": "0/21",
+  "numero_faux": 0,
+  "code_postal_exact": "0/27",
+  "code_postal_faux": 0,
+  "nom_exact": "0/30",
+  "nom_faux": 17
+ },
+ "phrases": [
+  {
+   "id": "e01",
+   "voix": "Hortense",
+   "bruit": false,
+   "reference": "Bonjour, j'ai une question sur ma livraison.",
+   "transcription": "bonjour j'ai une question sur malievraison",
+   "latence_s": 0.029,
+   "audio_s": 3.51,
+   "lu": null
+  },
+  {
+   "id": "e02",
+   "voix": "Hortense",
+   "bruit": false,
+   "reference": "Je ne veux plus de ma commande, annulez-la.",
+   "transcription": "je ne veux plus de ma commande annouler là",
+   "latence_s": 0.032,
+   "audio_s": 3.06,
+   "lu": null
+  },
+  {
+   "id": "e03",
+   "voix": "Hortense",
+   "bruit": false,
+   "reference": "Quand est-ce que je vais recevoir mon colis ?",
+   "transcription": "quand etce que je vais recevoir mon colie",
+   "latence_s": 0.025,
+   "audio_s": 2.78,
+   "lu": null
+  },
+  {
+   "id": "e04",
+   "voix": "Hortense",
+   "bruit": false,
+   "reference": "Je voudrais être livré le matin plutôt que le soir.",
+   "transcription": "je vousdrais être livré le matin plutôt que le soir",
+   "latence_s": 0.033,
+   "audio_s": 3.66,
+   "lu": null
+  },
+  {
+   "id": "e05",
+   "voix": "Hortense",
+   "bruit": false,
+   "reference": "Comment faire pour renvoyer un article ?",
+   "transcription": "comment faire pour renvoyer un article",
+   "latence_s": 0.026,
+   "audio_s": 2.88,
+   "lu": null
+  },
+  {
+   "id": "e06",
+   "voix": "Hortense",
+   "bruit": false,
+   "reference": "Quels moyens de paiement acceptez-vous ?",
+   "transcription": "quelle moyen de péiment accepte vous",
+   "latence_s": 0.03,
+   "audio_s": 2.85,
+   "lu": null
+  },
+  {
+   "id": "e07",
+   "voix": "Hortense",
+   "bruit": false,
+   "reference": "Je voudrais parler à une vraie personne.",
+   "transcription": "je voudrais parler à une vrai personne",
+   "latence_s": 0.023,
+   "audio_s": 2.85,
+   "lu": null
+  },
+  {
+   "id": "e08",
+   "voix": "Hortense",
+   "bruit": false,
+   "reference": "Oui, je confirme.",
+   "transcription": "oui je confirme",
+   "latence_s": 0.022,
+   "audio_s": 2.23,
+   "lu": null
+  },
+  {
+   "id": "e09",
+   "voix": "Hortense",
+   "bruit": false,
+   "reference": "Non, laissez tomber.",
+   "transcription": "non laisseir tomber",
+   "latence_s": 0.022,
+   "audio_s": 2.04,
+   "lu": null
+  },
+  {
+   "id": "e10",
+   "voix": "Hortense",
+   "bruit": false,
+   "reference": "Finalement, je garde ma commande.",
+   "transcription": "finalement je garde ma commande",
+   "latence_s": 0.032,
+   "audio_s": 2.86,
+   "lu": null
+  },
+  {
+   "id": "e11",
+   "voix": "Hortense",
+   "bruit": false,
+   "reference": "Mettez trois exemplaires à la place d'un seul.",
+   "transcription": "mettaez trois exemplaires à la place d'un seul",
+   "latence_s": 0.029,
+   "audio_s": 3.25,
+   "lu": null
+  },
+  {
+   "id": "e12",
+   "voix": "Hortense",
+   "bruit": false,
+   "reference": "Au revoir, bonne journée.",
+   "transcription": "irurn",
+   "latence_s": 0.023,
+   "audio_s": 2.34,
+   "lu": null
+  },
+  {
+   "id": "e13",
+   "voix": "Hortense",
+   "bruit": false,
+   "reference": "Ma commande, c'est la mille trente-sept.",
+   "transcription": "ma commande c'est la mill tte sept",
+   "latence_s": 0.032,
+   "audio_s": 2.9,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e14",
+   "voix": "Hortense",
+   "bruit": false,
+   "reference": "Un, zéro, cinq, huit.",
+   "transcription": "",
+   "latence_s": 0.031,
+   "audio_s": 2.84,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e15",
+   "voix": "Hortense",
+   "bruit": false,
+   "reference": "Mille soixante-douze.",
+   "transcription": "ilxante douze",
+   "latence_s": 0.029,
+   "audio_s": 1.94,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e16",
+   "voix": "Hortense",
+   "bruit": false,
+   "reference": "Deux mille neuf cent quarante.",
+   "transcription": "deux mille nf cnq",
+   "latence_s": 0.03,
+   "audio_s": 2.24,
+   "lu": {
+    "numero": "2000",
+    "code_postal": "",
+    "nom": "nf cnq"
+   }
+  },
+  {
+   "id": "e17",
+   "voix": "Hortense",
+   "bruit": false,
+   "reference": "Numéro un, zéro, quatre, neuf.",
+   "transcription": "ura hérot nef",
+   "latence_s": 0.035,
+   "audio_s": 3.46,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e18",
+   "voix": "Hortense",
+   "bruit": false,
+   "reference": "La commande mille un.",
+   "transcription": "la commande millan",
+   "latence_s": 0.02,
+   "audio_s": 1.72,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e19",
+   "voix": "Hortense",
+   "bruit": false,
+   "reference": "Soixante-neuf mille trois.",
+   "transcription": "uile",
+   "latence_s": 0.023,
+   "audio_s": 2.21,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e20",
+   "voix": "Hortense",
+   "bruit": false,
+   "reference": "Trois, zéro, zéro, zéro, zéro.",
+   "transcription": "tis hé ros héro hér r",
+   "latence_s": 0.032,
+   "audio_s": 3.67,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e21",
+   "voix": "Hortense",
+   "bruit": false,
+   "reference": "C'est le treize mille huit.",
+   "transcription": "c'est le trèse mille huit",
+   "latence_s": 0.027,
+   "audio_s": 2.04,
+   "lu": {
+    "numero": "",
+    "code_postal": "1008",
+    "nom": "trese"
+   }
+  },
+  {
+   "id": "e22",
+   "voix": "Hortense",
+   "bruit": false,
+   "reference": "Cinq, neuf, huit, zéro, zéro.",
+   "transcription": "hui",
+   "latence_s": 0.037,
+   "audio_s": 3.78,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e23",
+   "voix": "Hortense",
+   "bruit": false,
+   "reference": "Mon code postal, c'est dix mille.",
+   "transcription": "mon côu de postale sest dix mil",
+   "latence_s": 0.028,
+   "audio_s": 2.8,
+   "lu": {
+    "numero": "",
+    "code_postal": "10",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e24",
+   "voix": "Hortense",
+   "bruit": false,
+   "reference": "Neuf, zéro, zéro, six, zéro.",
+   "transcription": "héro héro siés",
+   "latence_s": 0.029,
+   "audio_s": 3.74,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e25",
+   "voix": "Hortense",
+   "bruit": false,
+   "reference": "Karim Alaoui.",
+   "transcription": "aoui",
+   "latence_s": 0.019,
+   "audio_s": 1.62,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": "aoui"
+   }
+  },
+  {
+   "id": "e26",
+   "voix": "Hortense",
+   "bruit": false,
+   "reference": "Nadia Bennani.",
+   "transcription": "adibnani",
+   "latence_s": 0.017,
+   "audio_s": 1.61,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": "adibnani"
+   }
+  },
+  {
+   "id": "e27",
+   "voix": "Hortense",
+   "bruit": false,
+   "reference": "Je suis Youssef El Amrani.",
+   "transcription": "je suis ou ce aranie",
+   "latence_s": 0.02,
+   "audio_s": 2.32,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": "aranie"
+   }
+  },
+  {
+   "id": "e28",
+   "voix": "Hortense",
+   "bruit": false,
+   "reference": "Mon nom est Claire Moreau.",
+   "transcription": "mon om est clair moreau",
+   "latence_s": 0.02,
+   "audio_s": 1.97,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e29",
+   "voix": "Hortense",
+   "bruit": false,
+   "reference": "Hélène Garnier.",
+   "transcription": "et l'eine garnier",
+   "latence_s": 0.027,
+   "audio_s": 1.59,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": "l eine garnier"
+   }
+  },
+  {
+   "id": "e30",
+   "voix": "Hortense",
+   "bruit": false,
+   "reference": "Au nom de Thomas Verdier.",
+   "transcription": "au nom de tout maverdier",
+   "latence_s": 0.021,
+   "audio_s": 1.99,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": "tout maverdier"
+   }
+  },
+  {
+   "id": "e31",
+   "voix": "Hortense",
+   "bruit": false,
+   "reference": "Samir Kaddouri.",
+   "transcription": "sa mire caori",
+   "latence_s": 0.019,
+   "audio_s": 1.75,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": "sa mire caori"
+   }
+  },
+  {
+   "id": "e32",
+   "voix": "Hortense",
+   "bruit": false,
+   "reference": "Nadia Bennani, code postal trente mille.",
+   "transcription": "ndia bénanie coe postal tente mille",
+   "latence_s": 0.028,
+   "audio_s": 3.38,
+   "lu": {
+    "numero": "",
+    "code_postal": "1000",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e33",
+   "voix": "Hortense",
+   "bruit": false,
+   "reference": "Hélène Garnier, code postal quatre, quatre, zéro, zéro, zéro.",
+   "transcription": "el l'aine garnie coe postal qât tre héros ers éros",
+   "latence_s": 0.052,
+   "audio_s": 5.63,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e34",
+   "voix": "Hortense",
+   "bruit": false,
+   "reference": "Commande mille trente-sept, Karim Alaoui, code postal dix mille.",
+   "transcription": "comment mile tn cari ma la voui coepostal dit mil",
+   "latence_s": 0.036,
+   "audio_s": 4.82,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e35",
+   "voix": "Hortense",
+   "bruit": false,
+   "reference": "Je préfère parler à un conseiller.",
+   "transcription": "je préfère parler à in conseiller",
+   "latence_s": 0.027,
+   "audio_s": 2.7,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e36",
+   "voix": "Hortense",
+   "bruit": false,
+   "reference": "Je ne m'en souviens plus.",
+   "transcription": "je ne m'en souvie n plus u",
+   "latence_s": 0.028,
+   "audio_s": 2.1,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e01",
+   "voix": "Julie",
+   "bruit": false,
+   "reference": "Bonjour, j'ai une question sur ma livraison.",
+   "transcription": "bonjour j'ai une question sur ma lieraison",
+   "latence_s": 0.025,
+   "audio_s": 3.24,
+   "lu": null
+  },
+  {
+   "id": "e02",
+   "voix": "Julie",
+   "bruit": false,
+   "reference": "Je ne veux plus de ma commande, annulez-la.",
+   "transcription": "je ne veux puis de ma commande annulez là",
+   "latence_s": 0.034,
+   "audio_s": 2.91,
+   "lu": null
+  },
+  {
+   "id": "e03",
+   "voix": "Julie",
+   "bruit": false,
+   "reference": "Quand est-ce que je vais recevoir mon colis ?",
+   "transcription": "quandet ce que je vais recevoir mon colie",
+   "latence_s": 0.043,
+   "audio_s": 2.76,
+   "lu": null
+  },
+  {
+   "id": "e04",
+   "voix": "Julie",
+   "bruit": false,
+   "reference": "Je voudrais être livré le matin plutôt que le soir.",
+   "transcription": "je voudrai 'être livré le matin plutôt que le soir",
+   "latence_s": 0.029,
+   "audio_s": 3.39,
+   "lu": null
+  },
+  {
+   "id": "e05",
+   "voix": "Julie",
+   "bruit": false,
+   "reference": "Comment faire pour renvoyer un article ?",
+   "transcription": "comment faire pour renvoyer un article",
+   "latence_s": 0.022,
+   "audio_s": 2.71,
+   "lu": null
+  },
+  {
+   "id": "e06",
+   "voix": "Julie",
+   "bruit": false,
+   "reference": "Quels moyens de paiement acceptez-vous ?",
+   "transcription": "uelles moyent de péiments acceptez vous",
+   "latence_s": 0.026,
+   "audio_s": 2.42,
+   "lu": null
+  },
+  {
+   "id": "e07",
+   "voix": "Julie",
+   "bruit": false,
+   "reference": "Je voudrais parler à une vraie personne.",
+   "transcription": "je voudrais parler à une vrai personne",
+   "latence_s": 0.025,
+   "audio_s": 2.65,
+   "lu": null
+  },
+  {
+   "id": "e08",
+   "voix": "Julie",
+   "bruit": false,
+   "reference": "Oui, je confirme.",
+   "transcription": "oui je confirme",
+   "latence_s": 0.024,
+   "audio_s": 1.89,
+   "lu": null
+  },
+  {
+   "id": "e09",
+   "voix": "Julie",
+   "bruit": false,
+   "reference": "Non, laissez tomber.",
+   "transcription": "non laisse tomb",
+   "latence_s": 0.023,
+   "audio_s": 1.82,
+   "lu": null
+  },
+  {
+   "id": "e10",
+   "voix": "Julie",
+   "bruit": false,
+   "reference": "Finalement, je garde ma commande.",
+   "transcription": "finallement je garde e ma commande",
+   "latence_s": 0.028,
+   "audio_s": 2.65,
+   "lu": null
+  },
+  {
+   "id": "e11",
+   "voix": "Julie",
+   "bruit": false,
+   "reference": "Mettez trois exemplaires à la place d'un seul.",
+   "transcription": "mette trois exemplaires à la place d'un seul",
+   "latence_s": 0.026,
+   "audio_s": 3.04,
+   "lu": null
+  },
+  {
+   "id": "e12",
+   "voix": "Julie",
+   "bruit": false,
+   "reference": "Au revoir, bonne journée.",
+   "transcription": "au revoir bonne journée",
+   "latence_s": 0.024,
+   "audio_s": 2.22,
+   "lu": null
+  },
+  {
+   "id": "e13",
+   "voix": "Julie",
+   "bruit": false,
+   "reference": "Ma commande, c'est la mille trente-sept.",
+   "transcription": "machomande c'est la mille trante septe",
+   "latence_s": 0.025,
+   "audio_s": 2.73,
+   "lu": {
+    "numero": "1000",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e14",
+   "voix": "Julie",
+   "bruit": false,
+   "reference": "Un, zéro, cinq, huit.",
+   "transcription": "uo",
+   "latence_s": 0.025,
+   "audio_s": 2.49,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e15",
+   "voix": "Julie",
+   "bruit": false,
+   "reference": "Mille soixante-douze.",
+   "transcription": "id",
+   "latence_s": 0.019,
+   "audio_s": 1.79,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e16",
+   "voix": "Julie",
+   "bruit": false,
+   "reference": "Deux mille neuf cent quarante.",
+   "transcription": "dx mqn",
+   "latence_s": 0.021,
+   "audio_s": 2.07,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e17",
+   "voix": "Julie",
+   "bruit": false,
+   "reference": "Numéro un, zéro, quatre, neuf.",
+   "transcription": "numéri hro te nef",
+   "latence_s": 0.025,
+   "audio_s": 2.95,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e18",
+   "voix": "Julie",
+   "bruit": false,
+   "reference": "La commande mille un.",
+   "transcription": "la commande mille",
+   "latence_s": 0.021,
+   "audio_s": 1.59,
+   "lu": {
+    "numero": "1000",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e19",
+   "voix": "Julie",
+   "bruit": false,
+   "reference": "Soixante-neuf mille trois.",
+   "transcription": "ante n mile t",
+   "latence_s": 0.023,
+   "audio_s": 2.01,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e20",
+   "voix": "Julie",
+   "bruit": false,
+   "reference": "Trois, zéro, zéro, zéro, zéro.",
+   "transcription": "trohéro héro hér",
+   "latence_s": 0.026,
+   "audio_s": 2.98,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e21",
+   "voix": "Julie",
+   "bruit": false,
+   "reference": "C'est le treize mille huit.",
+   "transcription": "c'est le trèse mill hit",
+   "latence_s": 0.018,
+   "audio_s": 1.82,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e22",
+   "voix": "Julie",
+   "bruit": false,
+   "reference": "Cinq, neuf, huit, zéro, zéro.",
+   "transcription": "uihér",
+   "latence_s": 0.036,
+   "audio_s": 3.26,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e23",
+   "voix": "Julie",
+   "bruit": false,
+   "reference": "Mon code postal, c'est dix mille.",
+   "transcription": "mon cop de postal sest dit mille",
+   "latence_s": 0.028,
+   "audio_s": 2.54,
+   "lu": {
+    "numero": "",
+    "code_postal": "1000",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e24",
+   "voix": "Julie",
+   "bruit": false,
+   "reference": "Neuf, zéro, zéro, six, zéro.",
+   "transcription": "rohroi hr",
+   "latence_s": 0.028,
+   "audio_s": 3.21,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e25",
+   "voix": "Julie",
+   "bruit": false,
+   "reference": "Karim Alaoui.",
+   "transcription": "cari maui",
+   "latence_s": 0.018,
+   "audio_s": 1.42,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": "cari maui"
+   }
+  },
+  {
+   "id": "e26",
+   "voix": "Julie",
+   "bruit": false,
+   "reference": "Nadia Bennani.",
+   "transcription": "dina",
+   "latence_s": 0.018,
+   "audio_s": 1.51,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": "dina"
+   }
+  },
+  {
+   "id": "e27",
+   "voix": "Julie",
+   "bruit": false,
+   "reference": "Je suis Youssef El Amrani.",
+   "transcription": "je suis où csestfat la mranie",
+   "latence_s": 0.021,
+   "audio_s": 2.26,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e28",
+   "voix": "Julie",
+   "bruit": false,
+   "reference": "Mon nom est Claire Moreau.",
+   "transcription": "mon non d'éclairs moreut",
+   "latence_s": 0.022,
+   "audio_s": 1.82,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": "d eclairs moreut"
+   }
+  },
+  {
+   "id": "e29",
+   "voix": "Julie",
+   "bruit": false,
+   "reference": "Hélène Garnier.",
+   "transcription": "t l'ine gernier",
+   "latence_s": 0.019,
+   "audio_s": 1.49,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": "t l ine gernier"
+   }
+  },
+  {
+   "id": "e30",
+   "voix": "Julie",
+   "bruit": false,
+   "reference": "Au nom de Thomas Verdier.",
+   "transcription": "au nom de tomm averdier",
+   "latence_s": 0.018,
+   "audio_s": 1.88,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": "tomm averdier"
+   }
+  },
+  {
+   "id": "e31",
+   "voix": "Julie",
+   "bruit": false,
+   "reference": "Samir Kaddouri.",
+   "transcription": "sa mia",
+   "latence_s": 0.017,
+   "audio_s": 1.62,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": "sa mia"
+   }
+  },
+  {
+   "id": "e32",
+   "voix": "Julie",
+   "bruit": false,
+   "reference": "Nadia Bennani, code postal trente mille.",
+   "transcription": "di abenanie code postal trente ille",
+   "latence_s": 0.026,
+   "audio_s": 3.1,
+   "lu": {
+    "numero": "",
+    "code_postal": "30",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e33",
+   "voix": "Julie",
+   "bruit": false,
+   "reference": "Hélène Garnier, code postal quatre, quatre, zéro, zéro, zéro.",
+   "transcription": "ell ine garnier comde postal guatre âtre héro héro hér",
+   "latence_s": 0.037,
+   "audio_s": 4.91,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e34",
+   "voix": "Julie",
+   "bruit": false,
+   "reference": "Commande mille trente-sept, Karim Alaoui, code postal dix mille.",
+   "transcription": "commende mille trene set caril malarui coande postal diu mille",
+   "latence_s": 0.036,
+   "audio_s": 4.35,
+   "lu": {
+    "numero": "1000",
+    "code_postal": "1000",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e35",
+   "voix": "Julie",
+   "bruit": false,
+   "reference": "Je préfère parler à un conseiller.",
+   "transcription": "je préfère parler à un conseiller",
+   "latence_s": 0.026,
+   "audio_s": 2.53,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e36",
+   "voix": "Julie",
+   "bruit": false,
+   "reference": "Je ne m'en souviens plus.",
+   "transcription": "je ne m'en souviens plus",
+   "latence_s": 0.019,
+   "audio_s": 1.88,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e01",
+   "voix": "Paul",
+   "bruit": false,
+   "reference": "Bonjour, j'ai une question sur ma livraison.",
+   "transcription": "bonjour j'ai dune question sur ma liebraison",
+   "latence_s": 0.03,
+   "audio_s": 3.11,
+   "lu": null
+  },
+  {
+   "id": "e02",
+   "voix": "Paul",
+   "bruit": false,
+   "reference": "Je ne veux plus de ma commande, annulez-la.",
+   "transcription": "je ne vais plus de macommande anuler là",
+   "latence_s": 0.026,
+   "audio_s": 2.76,
+   "lu": null
+  },
+  {
+   "id": "e03",
+   "voix": "Paul",
+   "bruit": false,
+   "reference": "Quand est-ce que je vais recevoir mon colis ?",
+   "transcription": "quand ese que je vais recevoir moncolie",
+   "latence_s": 0.026,
+   "audio_s": 2.54,
+   "lu": null
+  },
+  {
+   "id": "e04",
+   "voix": "Paul",
+   "bruit": false,
+   "reference": "Je voudrais être livré le matin plutôt que le soir.",
+   "transcription": "je voudrai être livré le matin plustôt que le soir",
+   "latence_s": 0.027,
+   "audio_s": 3.19,
+   "lu": null
+  },
+  {
+   "id": "e05",
+   "voix": "Paul",
+   "bruit": false,
+   "reference": "Comment faire pour renvoyer un article ?",
+   "transcription": "comment faire pour renvoyer un article",
+   "latence_s": 0.024,
+   "audio_s": 2.61,
+   "lu": null
+  },
+  {
+   "id": "e06",
+   "voix": "Paul",
+   "bruit": false,
+   "reference": "Quels moyens de paiement acceptez-vous ?",
+   "transcription": "quelle moyen de pément accepter vous",
+   "latence_s": 0.021,
+   "audio_s": 2.5,
+   "lu": null
+  },
+  {
+   "id": "e07",
+   "voix": "Paul",
+   "bruit": false,
+   "reference": "Je voudrais parler à une vraie personne.",
+   "transcription": "je voudrai parler à 'une vrai personne",
+   "latence_s": 0.025,
+   "audio_s": 2.59,
+   "lu": null
+  },
+  {
+   "id": "e08",
+   "voix": "Paul",
+   "bruit": false,
+   "reference": "Oui, je confirme.",
+   "transcription": "uije conier",
+   "latence_s": 0.019,
+   "audio_s": 2.0,
+   "lu": null
+  },
+  {
+   "id": "e09",
+   "voix": "Paul",
+   "bruit": false,
+   "reference": "Non, laissez tomber.",
+   "transcription": "non laisseir tomber",
+   "latence_s": 0.02,
+   "audio_s": 1.85,
+   "lu": null
+  },
+  {
+   "id": "e10",
+   "voix": "Paul",
+   "bruit": false,
+   "reference": "Finalement, je garde ma commande.",
+   "transcription": "finellement je garde ma commande",
+   "latence_s": 0.028,
+   "audio_s": 2.61,
+   "lu": null
+  },
+  {
+   "id": "e11",
+   "voix": "Paul",
+   "bruit": false,
+   "reference": "Mettez trois exemplaires à la place d'un seul.",
+   "transcription": "mete trois exemplaires à la place d'un seul",
+   "latence_s": 0.028,
+   "audio_s": 2.95,
+   "lu": null
+  },
+  {
+   "id": "e12",
+   "voix": "Paul",
+   "bruit": false,
+   "reference": "Au revoir, bonne journée.",
+   "transcription": "iourne",
+   "latence_s": 0.023,
+   "audio_s": 2.03,
+   "lu": null
+  },
+  {
+   "id": "e13",
+   "voix": "Paul",
+   "bruit": false,
+   "reference": "Ma commande, c'est la mille trente-sept.",
+   "transcription": "macommande c'est la mille te sept",
+   "latence_s": 0.023,
+   "audio_s": 2.65,
+   "lu": {
+    "numero": "1000",
+    "code_postal": "",
+    "nom": "macommande"
+   }
+  },
+  {
+   "id": "e14",
+   "voix": "Paul",
+   "bruit": false,
+   "reference": "Un, zéro, cinq, huit.",
+   "transcription": "unu",
+   "latence_s": 0.029,
+   "audio_s": 2.51,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e15",
+   "voix": "Paul",
+   "bruit": false,
+   "reference": "Mille soixante-douze.",
+   "transcription": "oue",
+   "latence_s": 0.021,
+   "audio_s": 1.79,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e16",
+   "voix": "Paul",
+   "bruit": false,
+   "reference": "Deux mille neuf cent quarante.",
+   "transcription": "",
+   "latence_s": 0.021,
+   "audio_s": 2.17,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e17",
+   "voix": "Paul",
+   "bruit": false,
+   "reference": "Numéro un, zéro, quatre, neuf.",
+   "transcription": "uin ne",
+   "latence_s": 0.025,
+   "audio_s": 2.99,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e18",
+   "voix": "Paul",
+   "bruit": false,
+   "reference": "La commande mille un.",
+   "transcription": "la commande millan",
+   "latence_s": 0.017,
+   "audio_s": 1.58,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e19",
+   "voix": "Paul",
+   "bruit": false,
+   "reference": "Soixante-neuf mille trois.",
+   "transcription": "ie t",
+   "latence_s": 0.019,
+   "audio_s": 2.07,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e20",
+   "voix": "Paul",
+   "bruit": false,
+   "reference": "Trois, zéro, zéro, zéro, zéro.",
+   "transcription": "r éro héros érs",
+   "latence_s": 0.034,
+   "audio_s": 3.23,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e21",
+   "voix": "Paul",
+   "bruit": false,
+   "reference": "C'est le treize mille huit.",
+   "transcription": "c'est le treisemile huit",
+   "latence_s": 0.023,
+   "audio_s": 1.93,
+   "lu": {
+    "numero": "",
+    "code_postal": "8",
+    "nom": "treisemile"
+   }
+  },
+  {
+   "id": "e22",
+   "voix": "Paul",
+   "bruit": false,
+   "reference": "Cinq, neuf, huit, zéro, zéro.",
+   "transcription": "ehui eéros hér",
+   "latence_s": 0.027,
+   "audio_s": 3.28,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e23",
+   "voix": "Paul",
+   "bruit": false,
+   "reference": "Mon code postal, c'est dix mille.",
+   "transcription": "mon copde postal c'est dix mile",
+   "latence_s": 0.024,
+   "audio_s": 2.51,
+   "lu": {
+    "numero": "",
+    "code_postal": "10",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e24",
+   "voix": "Paul",
+   "bruit": false,
+   "reference": "Neuf, zéro, zéro, six, zéro.",
+   "transcription": "ne héros hérosis héro",
+   "latence_s": 0.029,
+   "audio_s": 3.28,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e25",
+   "voix": "Paul",
+   "bruit": false,
+   "reference": "Karim Alaoui.",
+   "transcription": "cari malaui",
+   "latence_s": 0.021,
+   "audio_s": 1.41,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": "cari malaui"
+   }
+  },
+  {
+   "id": "e26",
+   "voix": "Paul",
+   "bruit": false,
+   "reference": "Nadia Bennani.",
+   "transcription": "mdbéna",
+   "latence_s": 0.022,
+   "audio_s": 1.47,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": "mdbena"
+   }
+  },
+  {
+   "id": "e27",
+   "voix": "Paul",
+   "bruit": false,
+   "reference": "Je suis Youssef El Amrani.",
+   "transcription": "je suis ou ces faitl'amranie",
+   "latence_s": 0.028,
+   "audio_s": 2.15,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": "ces faitl amranie"
+   }
+  },
+  {
+   "id": "e28",
+   "voix": "Paul",
+   "bruit": false,
+   "reference": "Mon nom est Claire Moreau.",
+   "transcription": "mon on des clairs moureaux",
+   "latence_s": 0.018,
+   "audio_s": 1.82,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e29",
+   "voix": "Paul",
+   "bruit": false,
+   "reference": "Hélène Garnier.",
+   "transcription": "el ine gernier",
+   "latence_s": 0.017,
+   "audio_s": 1.44,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": "el ine gernier"
+   }
+  },
+  {
+   "id": "e30",
+   "voix": "Paul",
+   "bruit": false,
+   "reference": "Au nom de Thomas Verdier.",
+   "transcription": "au nom de tomaveri",
+   "latence_s": 0.018,
+   "audio_s": 1.85,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": "tomaveri"
+   }
+  },
+  {
+   "id": "e31",
+   "voix": "Paul",
+   "bruit": false,
+   "reference": "Samir Kaddouri.",
+   "transcription": "se mire qu'adorie",
+   "latence_s": 0.017,
+   "audio_s": 1.58,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": "se mire qu adorie"
+   }
+  },
+  {
+   "id": "e32",
+   "voix": "Paul",
+   "bruit": false,
+   "reference": "Nadia Bennani, code postal trente mille.",
+   "transcription": "diabenanie comme postall trente mille",
+   "latence_s": 0.029,
+   "audio_s": 3.15,
+   "lu": {
+    "numero": "",
+    "code_postal": "30000",
+    "nom": "diabenanie comme postall"
+   }
+  },
+  {
+   "id": "e33",
+   "voix": "Paul",
+   "bruit": false,
+   "reference": "Hélène Garnier, code postal quatre, quatre, zéro, zéro, zéro.",
+   "transcription": "el laine garnier cote postal quatre qtre héros déro vérs",
+   "latence_s": 0.045,
+   "audio_s": 4.89,
+   "lu": {
+    "numero": "",
+    "code_postal": "4",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e34",
+   "voix": "Paul",
+   "bruit": false,
+   "reference": "Commande mille trente-sept, Karim Alaoui, code postal dix mille.",
+   "transcription": "commentd ill trenqe set car im ma lauie qconde postal dimile",
+   "latence_s": 0.034,
+   "audio_s": 4.13,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e35",
+   "voix": "Paul",
+   "bruit": false,
+   "reference": "Je préfère parler à un conseiller.",
+   "transcription": "je préfare parler à in conseiller",
+   "latence_s": 0.027,
+   "audio_s": 2.42,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e36",
+   "voix": "Paul",
+   "bruit": false,
+   "reference": "Je ne m'en souviens plus.",
+   "transcription": "je ne mene sou viens plus",
+   "latence_s": 0.026,
+   "audio_s": 1.82,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e01",
+   "voix": "Hortense",
+   "bruit": true,
+   "reference": "Bonjour, j'ai une question sur ma livraison.",
+   "transcription": "on g le lréflon sur mo",
+   "latence_s": 0.033,
+   "audio_s": 3.51,
+   "lu": null
+  },
+  {
+   "id": "e02",
+   "voix": "Hortense",
+   "bruit": true,
+   "reference": "Je ne veux plus de ma commande, annulez-la.",
+   "transcription": "j'e ne reucu le macomande anuler l",
+   "latence_s": 0.029,
+   "audio_s": 3.06,
+   "lu": null
+  },
+  {
+   "id": "e03",
+   "voix": "Hortense",
+   "bruit": true,
+   "reference": "Quand est-ce que je vais recevoir mon colis ?",
+   "transcription": "enête ple je vais refevoir lon colon",
+   "latence_s": 0.031,
+   "audio_s": 2.78,
+   "lu": null
+  },
+  {
+   "id": "e04",
+   "voix": "Hortense",
+   "bruit": true,
+   "reference": "Je voudrais être livré le matin plutôt que le soir.",
+   "transcription": "je goudrais aêcre lugri le matin plus gaucque le floir",
+   "latence_s": 0.031,
+   "audio_s": 3.66,
+   "lu": null
+  },
+  {
+   "id": "e05",
+   "voix": "Hortense",
+   "bruit": true,
+   "reference": "Comment faire pour renvoyer un article ?",
+   "transcription": "momment paere pour remvoyger lu acci",
+   "latence_s": 0.026,
+   "audio_s": 2.88,
+   "lu": null
+  },
+  {
+   "id": "e06",
+   "voix": "Hortense",
+   "bruit": true,
+   "reference": "Quels moyens de paiement acceptez-vous ?",
+   "transcription": "elle loygien de flument à",
+   "latence_s": 0.025,
+   "audio_s": 2.85,
+   "lu": null
+  },
+  {
+   "id": "e07",
+   "voix": "Hortense",
+   "bruit": true,
+   "reference": "Je voudrais parler à une vraie personne.",
+   "transcription": "je roulgri parler à un rai persone",
+   "latence_s": 0.029,
+   "audio_s": 2.85,
+   "lu": null
+  },
+  {
+   "id": "e08",
+   "voix": "Hortense",
+   "bruit": true,
+   "reference": "Oui, je confirme.",
+   "transcription": "je gon",
+   "latence_s": 0.025,
+   "audio_s": 2.23,
+   "lu": null
+  },
+  {
+   "id": "e09",
+   "voix": "Hortense",
+   "bruit": true,
+   "reference": "Non, laissez tomber.",
+   "transcription": "monlesricole",
+   "latence_s": 0.019,
+   "audio_s": 2.04,
+   "lu": null
+  },
+  {
+   "id": "e10",
+   "voix": "Hortense",
+   "bruit": true,
+   "reference": "Finalement, je garde ma commande.",
+   "transcription": "onelement jegande macomanle",
+   "latence_s": 0.032,
+   "audio_s": 2.86,
+   "lu": null
+  },
+  {
+   "id": "e11",
+   "voix": "Hortense",
+   "bruit": true,
+   "reference": "Mettez trois exemplaires à la place d'un seul.",
+   "transcription": "mi coi deé clmplaires à la plate dinfelle",
+   "latence_s": 0.029,
+   "audio_s": 3.25,
+   "lu": null
+  },
+  {
+   "id": "e12",
+   "voix": "Hortense",
+   "bruit": true,
+   "reference": "Au revoir, bonne journée.",
+   "transcription": "evoiur",
+   "latence_s": 0.029,
+   "audio_s": 2.34,
+   "lu": null
+  },
+  {
+   "id": "e13",
+   "voix": "Hortense",
+   "bruit": true,
+   "reference": "Ma commande, c'est la mille trente-sept.",
+   "transcription": "macholomble ret la mucenlait",
+   "latence_s": 0.025,
+   "audio_s": 2.9,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e14",
+   "voix": "Hortense",
+   "bruit": true,
+   "reference": "Un, zéro, cinq, huit.",
+   "transcription": "les ro in lui",
+   "latence_s": 0.023,
+   "audio_s": 2.84,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e15",
+   "voix": "Hortense",
+   "bruit": true,
+   "reference": "Mille soixante-douze.",
+   "transcription": "uil foianplon",
+   "latence_s": 0.024,
+   "audio_s": 1.94,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e16",
+   "voix": "Hortense",
+   "bruit": true,
+   "reference": "Deux mille neuf cent quarante.",
+   "transcription": "",
+   "latence_s": 0.028,
+   "audio_s": 2.24,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e17",
+   "voix": "Hortense",
+   "bruit": true,
+   "reference": "Numéro un, zéro, quatre, neuf.",
+   "transcription": "uia lero a oà",
+   "latence_s": 0.03,
+   "audio_s": 3.46,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e18",
+   "voix": "Hortense",
+   "bruit": true,
+   "reference": "La commande mille un.",
+   "transcription": "la commonde lula",
+   "latence_s": 0.023,
+   "audio_s": 1.72,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e19",
+   "voix": "Hortense",
+   "bruit": true,
+   "reference": "Soixante-neuf mille trois.",
+   "transcription": "",
+   "latence_s": 0.027,
+   "audio_s": 2.21,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e20",
+   "voix": "Hortense",
+   "bruit": true,
+   "reference": "Trois, zéro, zéro, zéro, zéro.",
+   "transcription": "les rots leo les ro levou",
+   "latence_s": 0.032,
+   "audio_s": 3.67,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e21",
+   "voix": "Hortense",
+   "bruit": true,
+   "reference": "C'est le treize mille huit.",
+   "transcription": "",
+   "latence_s": 0.023,
+   "audio_s": 2.04,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e22",
+   "voix": "Hortense",
+   "bruit": true,
+   "reference": "Cinq, neuf, huit, zéro, zéro.",
+   "transcription": "ui es ro e r",
+   "latence_s": 0.03,
+   "audio_s": 3.78,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e23",
+   "voix": "Hortense",
+   "bruit": true,
+   "reference": "Mon code postal, c'est dix mille.",
+   "transcription": "ontal couu",
+   "latence_s": 0.025,
+   "audio_s": 2.8,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e24",
+   "voix": "Hortense",
+   "bruit": true,
+   "reference": "Neuf, zéro, zéro, six, zéro.",
+   "transcription": "h ro hero fruls ros",
+   "latence_s": 0.038,
+   "audio_s": 3.74,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e25",
+   "voix": "Hortense",
+   "bruit": true,
+   "reference": "Karim Alaoui.",
+   "transcription": "la ruaae",
+   "latence_s": 0.1,
+   "audio_s": 1.62,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": "ruaae"
+   }
+  },
+  {
+   "id": "e26",
+   "voix": "Hortense",
+   "bruit": true,
+   "reference": "Nadia Bennani.",
+   "transcription": "",
+   "latence_s": 0.058,
+   "audio_s": 1.61,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e27",
+   "voix": "Hortense",
+   "bruit": true,
+   "reference": "Je suis Youssef El Amrani.",
+   "transcription": "je fuis vous faite relamerano",
+   "latence_s": 0.027,
+   "audio_s": 2.32,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e28",
+   "voix": "Hortense",
+   "bruit": true,
+   "reference": "Mon nom est Claire Moreau.",
+   "transcription": "lonon estcplaire movent",
+   "latence_s": 0.075,
+   "audio_s": 1.97,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": "lonon estcplaire movent"
+   }
+  },
+  {
+   "id": "e29",
+   "voix": "Hortense",
+   "bruit": true,
+   "reference": "Hélène Garnier.",
+   "transcription": "e",
+   "latence_s": 0.063,
+   "audio_s": 1.59,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": "e"
+   }
+  },
+  {
+   "id": "e30",
+   "voix": "Hortense",
+   "bruit": true,
+   "reference": "Au nom de Thomas Verdier.",
+   "transcription": "au nom le comaversreu",
+   "latence_s": 0.019,
+   "audio_s": 1.99,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": "comaversreu"
+   }
+  },
+  {
+   "id": "e31",
+   "voix": "Hortense",
+   "bruit": true,
+   "reference": "Samir Kaddouri.",
+   "transcription": "ri",
+   "latence_s": 0.022,
+   "audio_s": 1.75,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": "ri"
+   }
+  },
+  {
+   "id": "e32",
+   "voix": "Hortense",
+   "bruit": true,
+   "reference": "Nadia Bennani, code postal trente mille.",
+   "transcription": "l'agé lanu reprorale crandcoule",
+   "latence_s": 0.029,
+   "audio_s": 3.38,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": "l age lanu reprorale crandcoule"
+   }
+  },
+  {
+   "id": "e33",
+   "voix": "Hortense",
+   "bruit": true,
+   "reference": "Hélène Garnier, code postal quatre, quatre, zéro, zéro, zéro.",
+   "transcription": "e ene garne recourale biac lac lero le ot mro",
+   "latence_s": 0.037,
+   "audio_s": 5.63,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e34",
+   "voix": "Hortense",
+   "bruit": true,
+   "reference": "Commande mille trente-sept, Karim Alaoui, code postal dix mille.",
+   "transcription": "coument l'uin gandfa larrima la lou qooau",
+   "latence_s": 0.038,
+   "audio_s": 4.82,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e35",
+   "voix": "Hortense",
+   "bruit": true,
+   "reference": "Je préfère parler à un conseiller.",
+   "transcription": "je préfrèire parler à un config",
+   "latence_s": 0.028,
+   "audio_s": 2.7,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e36",
+   "voix": "Hortense",
+   "bruit": true,
+   "reference": "Je ne m'en souviens plus.",
+   "transcription": "je ne m'encrouviens",
+   "latence_s": 0.02,
+   "audio_s": 2.1,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e01",
+   "voix": "Julie",
+   "bruit": true,
+   "reference": "Bonjour, j'ai une question sur ma livraison.",
+   "transcription": "langen vous e lon plestion sur la lurivo",
+   "latence_s": 0.032,
+   "audio_s": 3.24,
+   "lu": null
+  },
+  {
+   "id": "e02",
+   "voix": "Julie",
+   "bruit": true,
+   "reference": "Je ne veux plus de ma commande, annulez-la.",
+   "transcription": "je ne veucus due ma comanle a",
+   "latence_s": 0.023,
+   "audio_s": 2.91,
+   "lu": null
+  },
+  {
+   "id": "e03",
+   "voix": "Julie",
+   "bruit": true,
+   "reference": "Quand est-ce que je vais recevoir mon colis ?",
+   "transcription": "enes e que jeavais vous cevoir l oule",
+   "latence_s": 0.028,
+   "audio_s": 2.76,
+   "lu": null
+  },
+  {
+   "id": "e04",
+   "voix": "Julie",
+   "bruit": true,
+   "reference": "Je voudrais être livré le matin plutôt que le soir.",
+   "transcription": "je vourai la colerer le matin que coup que le soi",
+   "latence_s": 0.029,
+   "audio_s": 3.39,
+   "lu": null
+  },
+  {
+   "id": "e05",
+   "voix": "Julie",
+   "bruit": true,
+   "reference": "Comment faire pour renvoyer un article ?",
+   "transcription": "ment faire quour renvoyer un marti",
+   "latence_s": 0.022,
+   "audio_s": 2.71,
+   "lu": null
+  },
+  {
+   "id": "e06",
+   "voix": "Julie",
+   "bruit": true,
+   "reference": "Quels moyens de paiement acceptez-vous ?",
+   "transcription": "le moian reriveant acrécrive",
+   "latence_s": 0.021,
+   "audio_s": 2.42,
+   "lu": null
+  },
+  {
+   "id": "e07",
+   "voix": "Julie",
+   "bruit": true,
+   "reference": "Je voudrais parler à une vraie personne.",
+   "transcription": "je vous ri parlu à l' mre ersomme",
+   "latence_s": 0.022,
+   "audio_s": 2.65,
+   "lu": null
+  },
+  {
+   "id": "e08",
+   "voix": "Julie",
+   "bruit": true,
+   "reference": "Oui, je confirme.",
+   "transcription": "o je confio",
+   "latence_s": 0.024,
+   "audio_s": 1.89,
+   "lu": null
+  },
+  {
+   "id": "e09",
+   "voix": "Julie",
+   "bruit": true,
+   "reference": "Non, laissez tomber.",
+   "transcription": "letri combo",
+   "latence_s": 0.025,
+   "audio_s": 1.82,
+   "lu": null
+  },
+  {
+   "id": "e10",
+   "voix": "Julie",
+   "bruit": true,
+   "reference": "Finalement, je garde ma commande.",
+   "transcription": "minellement juga e macemant",
+   "latence_s": 0.025,
+   "audio_s": 2.65,
+   "lu": null
+  },
+  {
+   "id": "e11",
+   "voix": "Julie",
+   "bruit": true,
+   "reference": "Mettez trois exemplaires à la place d'un seul.",
+   "transcription": "mme le croise exemplaire à la laire lansen",
+   "latence_s": 0.023,
+   "audio_s": 3.04,
+   "lu": null
+  },
+  {
+   "id": "e12",
+   "voix": "Julie",
+   "bruit": true,
+   "reference": "Au revoir, bonne journée.",
+   "transcription": "oi",
+   "latence_s": 0.024,
+   "audio_s": 2.22,
+   "lu": null
+  },
+  {
+   "id": "e13",
+   "voix": "Julie",
+   "bruit": true,
+   "reference": "Ma commande, c'est la mille trente-sept.",
+   "transcription": "macuemanle rélamul gandair",
+   "latence_s": 0.03,
+   "audio_s": 2.73,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e14",
+   "voix": "Julie",
+   "bruit": true,
+   "reference": "Un, zéro, cinq, huit.",
+   "transcription": "lronc",
+   "latence_s": 0.026,
+   "audio_s": 2.49,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e15",
+   "voix": "Julie",
+   "bruit": true,
+   "reference": "Mille soixante-douze.",
+   "transcription": "ile soixante pll vou",
+   "latence_s": 0.018,
+   "audio_s": 1.79,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e16",
+   "voix": "Julie",
+   "bruit": true,
+   "reference": "Deux mille neuf cent quarante.",
+   "transcription": "nile pon",
+   "latence_s": 0.019,
+   "audio_s": 2.07,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e17",
+   "voix": "Julie",
+   "bruit": true,
+   "reference": "Numéro un, zéro, quatre, neuf.",
+   "transcription": "vora hro l",
+   "latence_s": 0.023,
+   "audio_s": 2.95,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e18",
+   "voix": "Julie",
+   "bruit": true,
+   "reference": "La commande mille un.",
+   "transcription": "la comment u",
+   "latence_s": 0.019,
+   "audio_s": 1.59,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e19",
+   "voix": "Julie",
+   "bruit": true,
+   "reference": "Soixante-neuf mille trois.",
+   "transcription": "oiscant ceurncoi",
+   "latence_s": 0.019,
+   "audio_s": 2.01,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e20",
+   "voix": "Julie",
+   "bruit": true,
+   "reference": "Trois, zéro, zéro, zéro, zéro.",
+   "transcription": "oi lhesro les ro lers ero",
+   "latence_s": 0.029,
+   "audio_s": 2.98,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e21",
+   "voix": "Julie",
+   "bruit": true,
+   "reference": "C'est le treize mille huit.",
+   "transcription": "le ré",
+   "latence_s": 0.018,
+   "audio_s": 1.82,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e22",
+   "voix": "Julie",
+   "bruit": true,
+   "reference": "Cinq, neuf, huit, zéro, zéro.",
+   "transcription": "ui lront eou",
+   "latence_s": 0.031,
+   "audio_s": 3.26,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e23",
+   "voix": "Julie",
+   "bruit": true,
+   "reference": "Mon code postal, c'est dix mille.",
+   "transcription": "opousnal rvimet",
+   "latence_s": 0.022,
+   "audio_s": 2.54,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e24",
+   "voix": "Julie",
+   "bruit": true,
+   "reference": "Neuf, zéro, zéro, six, zéro.",
+   "transcription": "les ros eros les rout",
+   "latence_s": 0.025,
+   "audio_s": 3.21,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e25",
+   "voix": "Julie",
+   "bruit": true,
+   "reference": "Karim Alaoui.",
+   "transcription": "aa",
+   "latence_s": 0.019,
+   "audio_s": 1.42,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": "aa"
+   }
+  },
+  {
+   "id": "e26",
+   "voix": "Julie",
+   "bruit": true,
+   "reference": "Nadia Bennani.",
+   "transcription": "na",
+   "latence_s": 0.02,
+   "audio_s": 1.51,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": "na"
+   }
+  },
+  {
+   "id": "e27",
+   "voix": "Julie",
+   "bruit": true,
+   "reference": "Je suis Youssef El Amrani.",
+   "transcription": "je suis on soffaet la ome",
+   "latence_s": 0.02,
+   "audio_s": 2.26,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e28",
+   "voix": "Julie",
+   "bruit": true,
+   "reference": "Mon nom est Claire Moreau.",
+   "transcription": "olon demirlo",
+   "latence_s": 0.018,
+   "audio_s": 1.82,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": "olon demirlo"
+   }
+  },
+  {
+   "id": "e29",
+   "voix": "Julie",
+   "bruit": true,
+   "reference": "Hélène Garnier.",
+   "transcription": "a",
+   "latence_s": 0.02,
+   "audio_s": 1.49,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e30",
+   "voix": "Julie",
+   "bruit": true,
+   "reference": "Au nom de Thomas Verdier.",
+   "transcription": "aulong le comm averiu",
+   "latence_s": 0.023,
+   "audio_s": 1.88,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e31",
+   "voix": "Julie",
+   "bruit": true,
+   "reference": "Samir Kaddouri.",
+   "transcription": "vl",
+   "latence_s": 0.019,
+   "audio_s": 1.62,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": "vl"
+   }
+  },
+  {
+   "id": "e32",
+   "voix": "Julie",
+   "bruit": true,
+   "reference": "Nadia Bennani, code postal trente mille.",
+   "transcription": "iavéna rucousse alcroe",
+   "latence_s": 0.027,
+   "audio_s": 3.1,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": "iavena rucousse alcroe"
+   }
+  },
+  {
+   "id": "e33",
+   "voix": "Julie",
+   "bruit": true,
+   "reference": "Hélène Garnier, code postal quatre, quatre, zéro, zéro, zéro.",
+   "transcription": "l e garmé pu coust un qare lair leé ros lrot les rout",
+   "latence_s": 0.039,
+   "audio_s": 4.91,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": "e garme pu coust"
+   }
+  },
+  {
+   "id": "e34",
+   "voix": "Julie",
+   "bruit": true,
+   "reference": "Commande mille trente-sept, Karim Alaoui, code postal dix mille.",
+   "transcription": "lmentd de ne gand èvr carrimaaria",
+   "latence_s": 0.03,
+   "audio_s": 4.35,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e35",
+   "voix": "Julie",
+   "bruit": true,
+   "reference": "Je préfère parler à un conseiller.",
+   "transcription": "je prifaère parle un conscellut",
+   "latence_s": 0.021,
+   "audio_s": 2.53,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e36",
+   "voix": "Julie",
+   "bruit": true,
+   "reference": "Je ne m'en souviens plus.",
+   "transcription": "je leu moin souvian cu",
+   "latence_s": 0.018,
+   "audio_s": 1.88,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e01",
+   "voix": "Paul",
+   "bruit": true,
+   "reference": "Bonjour, j'ai une question sur ma livraison.",
+   "transcription": "j'u d'une question sur mani rison",
+   "latence_s": 0.024,
+   "audio_s": 3.11,
+   "lu": null
+  },
+  {
+   "id": "e02",
+   "voix": "Paul",
+   "bruit": true,
+   "reference": "Je ne veux plus de ma commande, annulez-la.",
+   "transcription": "je le veux culu ma emenle alile",
+   "latence_s": 0.023,
+   "audio_s": 2.76,
+   "lu": null
+  },
+  {
+   "id": "e03",
+   "voix": "Paul",
+   "bruit": true,
+   "reference": "Quand est-ce que je vais recevoir mon colis ?",
+   "transcription": "onques e que javais reeloioo",
+   "latence_s": 0.041,
+   "audio_s": 2.54,
+   "lu": null
+  },
+  {
+   "id": "e04",
+   "voix": "Paul",
+   "bruit": true,
+   "reference": "Je voudrais être livré le matin plutôt que le soir.",
+   "transcription": "je loudrais d'être lougre le matin plus concu le soi",
+   "latence_s": 0.028,
+   "audio_s": 3.19,
+   "lu": null
+  },
+  {
+   "id": "e05",
+   "voix": "Paul",
+   "bruit": true,
+   "reference": "Comment faire pour renvoyer un article ?",
+   "transcription": "eu menler cou regoyder le ne",
+   "latence_s": 0.03,
+   "audio_s": 2.61,
+   "lu": null
+  },
+  {
+   "id": "e06",
+   "voix": "Paul",
+   "bruit": true,
+   "reference": "Quels moyens de paiement acceptez-vous ?",
+   "transcription": "eue moyn lecpuiment accuclue",
+   "latence_s": 0.025,
+   "audio_s": 2.5,
+   "lu": null
+  },
+  {
+   "id": "e07",
+   "voix": "Paul",
+   "bruit": true,
+   "reference": "Je voudrais parler à une vraie personne.",
+   "transcription": "je vous gréparvé à l'une réi personne",
+   "latence_s": 0.027,
+   "audio_s": 2.59,
+   "lu": null
+  },
+  {
+   "id": "e08",
+   "voix": "Paul",
+   "bruit": true,
+   "reference": "Oui, je confirme.",
+   "transcription": "le mien que je conlign",
+   "latence_s": 0.022,
+   "audio_s": 2.0,
+   "lu": null
+  },
+  {
+   "id": "e09",
+   "voix": "Paul",
+   "bruit": true,
+   "reference": "Non, laissez tomber.",
+   "transcription": "mon laissécobu",
+   "latence_s": 0.019,
+   "audio_s": 1.85,
+   "lu": null
+  },
+  {
+   "id": "e10",
+   "voix": "Paul",
+   "bruit": true,
+   "reference": "Finalement, je garde ma commande.",
+   "transcription": "fimelement jeu garde mamanble",
+   "latence_s": 0.022,
+   "audio_s": 2.61,
+   "lu": null
+  },
+  {
+   "id": "e11",
+   "voix": "Paul",
+   "bruit": true,
+   "reference": "Mettez trois exemplaires à la place d'un seul.",
+   "transcription": "lais clus crois exemplir à la clae d'uns seul",
+   "latence_s": 0.023,
+   "audio_s": 2.95,
+   "lu": null
+  },
+  {
+   "id": "e12",
+   "voix": "Paul",
+   "bruit": true,
+   "reference": "Au revoir, bonne journée.",
+   "transcription": "ourloi jourle",
+   "latence_s": 0.019,
+   "audio_s": 2.03,
+   "lu": null
+  },
+  {
+   "id": "e13",
+   "voix": "Paul",
+   "bruit": true,
+   "reference": "Ma commande, c'est la mille trente-sept.",
+   "transcription": "ma coemanble c'et la mulle a",
+   "latence_s": 0.024,
+   "audio_s": 2.65,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e14",
+   "voix": "Paul",
+   "bruit": true,
+   "reference": "Un, zéro, cinq, huit.",
+   "transcription": "ndurn",
+   "latence_s": 0.023,
+   "audio_s": 2.51,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e15",
+   "voix": "Paul",
+   "bruit": true,
+   "reference": "Mille soixante-douze.",
+   "transcription": "xanteu",
+   "latence_s": 0.019,
+   "audio_s": 1.79,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e16",
+   "voix": "Paul",
+   "bruit": true,
+   "reference": "Deux mille neuf cent quarante.",
+   "transcription": "le eunqn",
+   "latence_s": 0.023,
+   "audio_s": 2.17,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e17",
+   "voix": "Paul",
+   "bruit": true,
+   "reference": "Numéro un, zéro, quatre, neuf.",
+   "transcription": "uoan coon ar",
+   "latence_s": 0.026,
+   "audio_s": 2.99,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e18",
+   "voix": "Paul",
+   "bruit": true,
+   "reference": "La commande mille un.",
+   "transcription": "la commanglle",
+   "latence_s": 0.017,
+   "audio_s": 1.58,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e19",
+   "voix": "Paul",
+   "bruit": true,
+   "reference": "Soixante-neuf mille trois.",
+   "transcription": "soin neu mule croi",
+   "latence_s": 0.023,
+   "audio_s": 2.07,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e20",
+   "voix": "Paul",
+   "bruit": true,
+   "reference": "Trois, zéro, zéro, zéro, zéro.",
+   "transcription": "oirontliro on",
+   "latence_s": 0.025,
+   "audio_s": 3.23,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e21",
+   "voix": "Paul",
+   "bruit": true,
+   "reference": "C'est le treize mille huit.",
+   "transcription": "'est lprvem",
+   "latence_s": 0.019,
+   "audio_s": 1.93,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e22",
+   "voix": "Paul",
+   "bruit": true,
+   "reference": "Cinq, neuf, huit, zéro, zéro.",
+   "transcription": "desvos iros",
+   "latence_s": 0.03,
+   "audio_s": 3.28,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e23",
+   "voix": "Paul",
+   "bruit": true,
+   "reference": "Mon code postal, c'est dix mille.",
+   "transcription": "loocoustol egriule",
+   "latence_s": 0.022,
+   "audio_s": 2.51,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e24",
+   "voix": "Paul",
+   "bruit": true,
+   "reference": "Neuf, zéro, zéro, six, zéro.",
+   "transcription": "le luron leon sanss lero",
+   "latence_s": 0.025,
+   "audio_s": 3.28,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e25",
+   "voix": "Paul",
+   "bruit": true,
+   "reference": "Karim Alaoui.",
+   "transcription": "er u maamin",
+   "latence_s": 0.017,
+   "audio_s": 1.41,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": "er u maamin"
+   }
+  },
+  {
+   "id": "e26",
+   "voix": "Paul",
+   "bruit": true,
+   "reference": "Nadia Bennani.",
+   "transcription": "a gob",
+   "latence_s": 0.017,
+   "audio_s": 1.47,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": "gob"
+   }
+  },
+  {
+   "id": "e27",
+   "voix": "Paul",
+   "bruit": true,
+   "reference": "Je suis Youssef El Amrani.",
+   "transcription": "je sis u la mureneux",
+   "latence_s": 0.023,
+   "audio_s": 2.15,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e28",
+   "voix": "Paul",
+   "bruit": true,
+   "reference": "Mon nom est Claire Moreau.",
+   "transcription": "le long de clireu",
+   "latence_s": 0.018,
+   "audio_s": 1.82,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e29",
+   "voix": "Paul",
+   "bruit": true,
+   "reference": "Hélène Garnier.",
+   "transcription": "iême gre",
+   "latence_s": 0.016,
+   "audio_s": 1.44,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": "ieme gre"
+   }
+  },
+  {
+   "id": "e30",
+   "voix": "Paul",
+   "bruit": true,
+   "reference": "Au nom de Thomas Verdier.",
+   "transcription": "au nomble q maveron",
+   "latence_s": 0.019,
+   "audio_s": 1.85,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": "nomble q maveron"
+   }
+  },
+  {
+   "id": "e31",
+   "voix": "Paul",
+   "bruit": true,
+   "reference": "Samir Kaddouri.",
+   "transcription": "sei mir que mourlue",
+   "latence_s": 0.017,
+   "audio_s": 1.58,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e32",
+   "voix": "Paul",
+   "bruit": true,
+   "reference": "Nadia Bennani, code postal trente mille.",
+   "transcription": "mais bie bena recousstal grand",
+   "latence_s": 0.024,
+   "audio_s": 3.15,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e33",
+   "voix": "Paul",
+   "bruit": true,
+   "reference": "Hélène Garnier, code postal quatre, quatre, zéro, zéro, zéro.",
+   "transcription": "me verm recru st alatre ietre lireux lron uro",
+   "latence_s": 0.043,
+   "audio_s": 4.89,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e34",
+   "voix": "Paul",
+   "bruit": true,
+   "reference": "Commande mille trente-sept, Karim Alaoui, code postal dix mille.",
+   "transcription": "m'andumi grand se lars une mamagsta",
+   "latence_s": 0.032,
+   "audio_s": 4.13,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": "m andumi grand se lars"
+   }
+  },
+  {
+   "id": "e35",
+   "voix": "Paul",
+   "bruit": true,
+   "reference": "Je préfère parler à un conseiller.",
+   "transcription": "je préfère parui à un consigu",
+   "latence_s": 0.022,
+   "audio_s": 2.42,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  },
+  {
+   "id": "e36",
+   "voix": "Paul",
+   "bruit": true,
+   "reference": "Je ne m'en souviens plus.",
+   "transcription": "je me mene sous vien cu",
+   "latence_s": 0.02,
+   "audio_s": 1.82,
+   "lu": {
+    "numero": "",
+    "code_postal": "",
+    "nom": ""
+   }
+  }
+ ]
+}

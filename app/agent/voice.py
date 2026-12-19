@@ -7,7 +7,7 @@ import re
 import time
 from collections import OrderedDict
 from dataclasses import dataclass
-from typing import Any, Iterator
+from typing import Any, Iterable, Iterator
 
 import numpy as np
 
@@ -68,21 +68,27 @@ def transcript_problem(text: str, seconds: float) -> str | None:
 
 
 class NameHints:
-    """Aide Whisper à écrire les noms : les prénoms et les noms connus de la boutique lui sont donnés en contexte.
+    """Indique au modèle ce que l'assistante vient de demander : jamais la réponse attendue.
 
-    Sert seulement quand le nom vient d'être demandé. Prénoms et noms sont en deux listes séparées : rien n'indique quel
+    stt-scratch : décodage guidé par la forme de la réponse (numéro, code postal, nom). Whisper : les prénoms et les noms
+    connus de la boutique lui sont donnés en contexte, seulement quand le nom vient d'être demandé. Prénoms et noms sont en deux listes séparées : rien n'indique quel
     prénom va avec quel nom. La politique vérifie ensuite l'identité complète exactement comme avant.
     """
 
     def __init__(self, customers) -> None:
+        self._names = [c["first_name"] for c in customers], [c["last_name"] for c in customers]
         self._last = {fold(c["last_name"]) for c in customers}
         self._text = (f"Prénoms : {', '.join(sorted({c["first_name"] for c in customers}))}. "
                       f"Noms : {', '.join(sorted({c["last_name"] for c in customers}))}. Numéro de commande, code postal.")
 
-    def transcribe(self, stt: Any, signal: np.ndarray, sr: int) -> Any:
+    def transcribe(self, stt: Any, signal: np.ndarray, sr: int, expected: Iterable[str] = ("nom",)) -> Any:
+        if hasattr(stt, "transcribe_expecting"):
+            return stt.transcribe_expecting(signal, sr, expected, self._names)
+        if "nom" not in expected:
+            return stt.transcribe(signal, sr)
         model = getattr(stt, "model", None)
         if not hasattr(model, "generate") or not hasattr(getattr(stt, "processor", None), "get_prompt_ids"):
-            return stt.transcribe(signal, sr)                     # modèle sans contexte possible (stt-scratch)
+            return stt.transcribe(signal, sr)                     # modèle sans contexte possible
         plain = model.generate
         prompt = stt.processor.get_prompt_ids(self._text, return_tensors="pt")
         model.generate = lambda *args, **kw: plain(*args, prompt_ids=prompt, **kw)

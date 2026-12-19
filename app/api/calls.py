@@ -248,9 +248,7 @@ class CallManager:
         if problem is None:
             stt, t0 = LazyModel(self.service, "stt", call.selection.stt, warnings), time.perf_counter()
             try:
-                hints = "nom" in call.conversation.memory.expected
-                result = self.names.transcribe(stt, signal, sr) if hints \
-                    else stt.transcribe(signal, sr)
+                result = self.names.transcribe(stt, signal, sr, tuple(call.conversation.memory.expected))
             except Exception as exc:
                 logger.log("error", turn=turn, stage="stt", model=stt.name, message=str(exc))
                 raise
@@ -258,7 +256,9 @@ class CallManager:
             problem = transcript_problem(result.text, seconds)
             text = clean_transcript(result.text)
             logger.log("stt_result", turn=turn, model=stt.name, text=result.text, normalized_text=text,
-                       latency_s=timings["stt_s"], rejected=problem)
+                       latency_s=timings["stt_s"], rejected=problem,
+                       **({"confidence": round(reading.confidence, 3), "guided": reading.guided}
+                          if (reading := getattr(stt, "last_reading", None)) else {}))
         else:
             result, timings, text = STTResult("", seconds, call.selection.stt), {}, ""
             logger.log("stt_result", turn=turn, model=None, text="", normalized_text="", latency_s=0.0, rejected=problem)

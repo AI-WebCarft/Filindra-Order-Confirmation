@@ -44,6 +44,12 @@ def test_pretrained_models_implemented():
         assert registry.is_available(kind, name)
 
 
+@pytest.fixture(autouse=True)
+def _registry_restored(monkeypatch):
+    """Un modèle déclaré par un test ne doit pas rester pour les tests suivants."""
+    monkeypatch.setattr(registry, "_SPECS", dict(registry._SPECS))
+
+
 def test_register_and_create_custom_model():
     registry.register(ModelSpec(
         name="echo-test", kind="stt", target="tests.test_interfaces:EchoSTT",

@@ -16,6 +16,11 @@ _DIGIT_WORDS = {"zero": 0, "un": 1, "deux": 2, "trois": 3, "quatre": 4, "cinq": 
 _CANON = {"vingts": "vingt", "cents": "cent", "milles": "mille"}
 
 
+_ONE_DIGIT = r"(?:z[ée]ro|un|deux|trois|quatre|cinq|six|sept|huit|neuf)"
+#: au moins quatre chiffres dictés à la suite, où qu'ils soient dans la phrase
+_DICTATED = re.compile(rf"(?i)\b{_ONE_DIGIT}(?:[ ,.-]+{_ONE_DIGIT}){{3,}}\b")
+
+
 def _spelled(text: str) -> str:
     """« De, Zéro, De, Cinq, Zéro. » → 20250 : phrase faite uniquement de chiffres dictés (« deux » entendu « de »)."""
     words = fold(text).split()
@@ -28,6 +33,7 @@ def _spelled(text: str) -> str:
 def clean_transcript(text: str) -> str:
     """Recolle les numéros découpés à l'oral : « 2-0-2-5-0 », « 2.0.2.5.0 », « 20.250 », « 1 042 », « c20250 »."""
     text = re.sub(r"\b[cC][’'-]?(?=\d)", "c'est ", _spelled(text or ""))          # « code postal c'est 20250 » écrit « C20250 »
+    text = _DICTATED.sub(lambda m: "".join(str(_DIGIT_WORDS[fold(w)]) for w in re.findall(r"\w+", m[0])), text)
     text = re.sub(r"(?i)(?<=\d)([ ,.-]+)h[ée]ros?\b", r"\g<1>0", text)     # « deux, zéro » écrit « 2 héros »
     text = re.sub(r"\b\d(?:[.,\-– ]+\d){2,}\b", lambda m: re.sub(r"\D", "", m[0]), text)
     text = re.sub(r"(?<=\d)[-–](?=\d)", "", text)

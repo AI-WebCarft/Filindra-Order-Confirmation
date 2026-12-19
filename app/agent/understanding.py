@@ -262,7 +262,7 @@ def interpret(text: str, raw: NLUResult, state: DialogueState, memory: Memory, o
         if who.postal:
             slots[S.CODE_POSTAL] = who.postal[0]
         if who.name and not (wanted and len(who.name.split()) > 4):
-            slots[S.NOM] = who.name
+            slots[S.NOM] = who.name.title() if who.name.islower() else who.name      # stt-scratch écrit sans majuscules
     for key in (S.NUMERO_COMMANDE, S.CODE_POSTAL, S.NOM):
         if raw.slots.get(key) and raw.slots[key] != slots.get(key):
             notes.append(f"{key.value} : modèle « {raw.slots[key]} », retenu « {slots.get(key, 'rien')} »")
@@ -362,9 +362,13 @@ def _identity_answer(text, f, raw, state, memory, result, ask, notes, heard) -> 
         if memory.question != "identity_check" or state.identity_review is None:
             return result(I.FOURNIR_IDENTITE)               # rien n'a été relu à cet instant : on relit d'abord
         return result(I.AFFIRMER) if heard else ask("question_non_entendue")
+    denied = ev.is_no(text) or _WRONG.search(f) or raw.intent is I.NIER
+    if memory.question == "identity_check" and who.name and not (who.order or who.postal or denied or re.search(r"\bnon\b", f)) \
+            and len(who.name.split()) == 1 and not re.search(r"\bnom\b|\bappelle\b|\bsuis\b", f):
+        notes.append("mot isolé à la relecture : jamais pris pour un nouveau nom")      # « oui, c'est exact » entendu « ex »
+        return ask("non_compris", attendu=memory.expected)
     if gives or ev.is_question(text):
         return None
-    denied = ev.is_no(text) or _WRONG.search(f) or raw.intent is I.NIER
     if named and (denied or memory.question in ("identity", "identity_check")):
         notes.append(f"information à corriger selon le client : {', '.join(named)}")
         return Reading(correct=named, notes=notes)

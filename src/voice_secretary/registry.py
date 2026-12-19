@@ -49,7 +49,7 @@ def _declare(spec: ModelSpec) -> None:
 for _spec in (
     ModelSpec("whisper-base", "stt", "voice_secretary.stt.whisper_stt:WhisperSTT", "pretrained", 3,
               "openai/whisper-base – référence STT", 0.7),
-    ModelSpec("stt-scratch", "stt", "voice_secretary.stt.scratch_stt:ScratchSTT", "scratch", 7,
+    ModelSpec("stt-scratch", "stt", "voice_secretary.stt.scratch_guided:GuidedScratchSTT", "scratch", 7,
               "CNN + BiLSTM + CTC entraîné de zéro", 0.25),
     ModelSpec("qwen2.5-0.5b", "nlu", "voice_secretary.nlu.qwen_nlu:QwenNLU", "pretrained", 2,
               "Qwen/Qwen2.5-0.5B-Instruct – LLM génératif (sortie JSON)", 2.6),

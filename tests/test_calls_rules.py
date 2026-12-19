@@ -68,6 +68,23 @@ def test_correct_information_is_kept_after_a_failure(call):  # noqa: F811
     assert call.state.is_verified
 
 
+@pytest.mark.parametrize("heard", ["ex", "exat"])
+def test_a_stray_word_during_the_read_back_never_replaces_the_name(call, heard):  # noqa: F811
+    """« Oui, c'est exact » transcrit « ex » : ni un nom, ni un accord, ni un essai perdu."""
+    call.say("commande 1042, sara benali, code postal 20250", ID)
+    reply = call.say(heard, ID).reply
+    assert "Sara Benali" in reply and f"nom de {heard}" not in reply and not call.state.is_verified
+    assert call.state.verification_failures == 0
+    call.say("oui", YES)
+    assert call.state.is_verified
+
+
+@pytest.mark.parametrize("fix", ["non, Idrissi", "le nom est Idrissi", "je m'appelle Idrissi"])
+def test_a_single_name_is_still_accepted_when_the_client_corrects_it(call, fix):  # noqa: F811
+    call.say("commande 1042, Sara Benali, code postal 20250", ID)
+    assert "au nom de Idrissi" in call.say(fix, ID).reply
+
+
 def test_client_can_refuse_the_read_back_and_fix_one_field(call):  # noqa: F811
     call.say("commande 1042, Sarah Benami, code postal 20250", ID)
     asked = call.say("non", NO)

@@ -177,6 +177,8 @@ def find_name(text: str, proposed: str | None, expected: bool) -> str | None:
         clean = find_runs([c for c in clauses(text) if not _SENTENCE.search(fold(c) + " ")])
         if len(clean) == 1 and len(clean[0]) <= 4:
             return " ".join(clean[0])
+        if len(clean) == 2 and len(clean[0]) == len(clean[1]) == 1 and f"{clean[0][0]}, {clean[1][0]}" in text:
+            return f"{clean[0][0]} {clean[1][0]}"             # « Non, non, c'est Sara, Benali. »
     return None
 
 
@@ -250,6 +252,9 @@ def quantity(text: str, products: list[str]) -> tuple[int | None, str | None]:
         if word in ("un", "une") and not re.search(rf"\b(quantite|exemplaire|seule?|garde\w*|mettez|plus que)\b", f):
             continue
         value = int(word) if word.isdigit() else {**_DIGIT_WORDS, "une": 1, "dix": 10}[word]
+        if m.group(2) in NUMBER_WORDS and m.group(2) not in ("un", "une"):      # « deux cent trois » : pas une quantité
+            value = None
+            break
         noun = m.group(2) if m.group(2) and m.group(2) not in _UNITS else None
         break
     return value, find_product(text, products) or noun

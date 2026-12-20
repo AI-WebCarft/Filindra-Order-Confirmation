@@ -38,7 +38,7 @@ confirmation explicite avant toute écriture, garde-fou RAM (marge de 0,8 Go inc
 checkpoints, jeux de données. Qwen reste un outil d'évaluation, jamais un choix client.
 
 ## 5. Tests
-- Python : **2 677 réussis, 0 échec, 218 non lancés** (entraînement sur CPU, sur demande). Navigateur : **25 réussis, 0 échec**.
+- Python : **2 704 réussis, 0 échec, 218 non lancés** (entraînement sur CPU, sur demande). Navigateur : **25 réussis, 0 échec**.
 - Application réelle, texte tapé : identité, confirmation, demande de conseiller, abandon, fin d'appel ; ordinateur,
   mobile, thèmes clair et sombre, français et arabe (interface restaurée).
 - Application réelle, **voix de synthèse envoyées à l'API**, sans micro ni page, quatre phrases par appel :
@@ -86,8 +86,9 @@ Mêmes sons et même normalisation pour les trois colonnes.
   des voix humaines ; elle ne décrit pas le nouveau décodage.
 
 ## 8. Problèmes restants
-1. **Le nouveau parcours n'a pas été essayé au vrai microphone**, dans aucune des deux configurations (le navigateur de test
-   bloque le micro). Le seul appel complet au micro date de la version précédente, avec l'ancien choix « Recommandé ».
+1. **Deux appels au vrai microphone (20/12/2026)**, une seule personne : Whisper a permis un appel complet à la voix, identité
+   vérifiée. From Scratch n'a pas compris les réponses de 13 à 18 s ; l'appel a été fini au clavier. Les corrections
+   ci-dessous n'ont **pas encore été essayées au micro**.
 2. Aucune mesure sur voix humaine pour le décodage amélioré.
 3. From Scratch reste faible dans le bruit, et certaines voix lui font lire un mauvais numéro : la relecture protège la
    commande, mais l'appel s'allonge. Le clavier reste le secours.
@@ -110,3 +111,28 @@ Remettre les commandes fictives à zéro, application fermée (l'ancienne base e
 ```powershell
 & "C:\Users\pc\Documents\Voice Agent\.venv\Scripts\python.exe" -X utf8 "C:\Users\pc\Documents\VoiceAgent-frontend\tools\reset_orders.py" --oui
 ```
+
+## Corrections après les appels réels du 20/12/2026
+
+| Défaut constaté | Cause | Correction |
+|---|---|---|
+| From Scratch rend un texte vide ou faux sur une longue réponse | 13 à 18 s lues d'un bloc ; « mon numéro de commande est… » absent des formes connues | Découpage aux pauses pour les réponses d'identité, formes ajoutées |
+| « Elle Heur » pris pour un nom | Lecture libre, non reconnue par la grammaire | Nom incertain redemandé, jamais noté |
+| « des informations sur ma commande » → « Souhaitez-vous confirmer ? » | Erreur du NLU | Traité comme une demande de suivi |
+| « Non, non, c'est Sara, Benali » ignoré | Virgule au milieu du nom | Nom reconnu |
+| « deux cent… » → changement de quantité | Début d'un nombre pris pour une quantité | Écarté |
+| « Oui » à la question sur l'article → demande perdue | Demande oubliée à la vérification d'identité | Demande gardée ; l'action reste à confirmer |
+| Nom donné → « je n'arrive pas à noter votre code postal » | Essai compté à tort | Plus compté comme un échec |
+
+Longues réponses avec pauses, 18 sons de **synthèse** (3 voix, bruit à 30 et 18 dB), mêmes poids. Ces sons ont servi à la mise
+au point : ce n'est pas une évaluation indépendante.
+
+| From Scratch | Avant | Après |
+|---|---|---|
+| Numéro de commande exact | 14/18 | 16/18 |
+| Code postal exact | 6/18 | 9/18 |
+| Nom exact | 0/12 | 8/12 |
+
+Le code postal reste faux 5 fois sur 18 (« vingt mille » lu « dix mille ») : la relecture avant vérification reste indispensable.
+Jeu d'évaluation habituel (phrases courtes) : WER au calme 0,275 contre 0,267 avant ; avec bruit 0,737 contre 0,765.
+Aucun réentraînement, poids inchangés.

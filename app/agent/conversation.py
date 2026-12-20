@@ -106,7 +106,7 @@ class Conversation:
         identity = not self.session.state.is_verified and max(m.tries.values(), default=0) >= 3
         return "keyboard" if m.silences >= 2 or m.misses >= 3 or identity else None
 
-    def turn(self, text: str, nlu, heard: bool = True, generator=None) -> TurnResult:
+    def turn(self, text: str, nlu, heard: bool = True, generator=None, name_sure: bool = True) -> TurnResult:
         state, timings = self.session.state, {}
         state.add_turn("client", text)
         self.memory.silences = 0
@@ -123,11 +123,11 @@ class Conversation:
         timings["nlu_s"] = time.perf_counter() - t0
 
         reading = Reading(decision=clarify("non_compris")) if raw is None else \
-            interpret(text, raw, state, self.memory, self._order(), self.faq, heard)
+            interpret(text, raw, state, self.memory, self._order(), self.faq, heard, name_sure)
         self._log("nlu_result", model=nlu.name, text=text, result=raw, error=error, latency_s=timings["nlu_s"],
                   retained=reading.proposal, notes=reading.notes, question_heard=heard)
 
-        pending = state.pending_action
+        pending, deferred = state.pending_action, state.deferred_request
         self._note_private()
         if reading.drop_deferred:                 # ne fait que renoncer : aucun droit n'est accordé
             state.deferred_request = None
@@ -137,6 +137,9 @@ class Conversation:
         else:
             decision = reading.decision or self.session.policy.handle(reading.proposal, state)
         self._log("policy_decision", decision=decision)
+        if decision.kind is K.NEED_INFO and decision.identity_verified_now and deferred is not None \
+                and deferred.intent is I.MODIFIER_COMMANDE:
+            self.memory.partial = dict(deferred.slots)          # ce que le client avait déjà précisé avant la vérification
         if decision.kind is K.EXECUTED:
             self._log("order_action", **decision.data)
         abandoned = pending.action if pending is not None and decision.pending_abandoned else None
@@ -177,6 +180,9 @@ class Conversation:
         asked_again = decision.data.get("manquants", []) if decision.kind is K.ASK_IDENTITY else \
             [decision.data.get("slot")] if decision.kind is K.ASK_REPHRASE else \
             decision.data.get("attendu") or [] if decision.data.get("raison") == "nombre_illisible" else []
+        if decision.kind is K.ASK_IDENTITY and proposal is not None and \
+                {k.value for k in proposal.slots} & {"numero_commande", "nom", "code_postal"}:
+            asked_again = []                      # une information vient d'être donnée : l'autre n'est pas un échec
         for name in asked_again:
             if name in m.expected or name in reading.correct:
                 m.tries[name] += 1

@@ -19,6 +19,7 @@ from voice_secretary.stt.scratch_decoder import Decoder, Reading
 from voice_secretary.stt.scratch_stt import DEFAULT_CHECKPOINT, ScratchSTT
 
 CORPUS = PROJECT_ROOT / "data" / "nlu" / "train.jsonl"
+IDENTITY = ("numero_commande", "nom", "code_postal")
 MARGIN_SECONDS = 0.4             # le réseau a appris sur des phrases entourées de calme : sans marge il perd les bords
 
 
@@ -45,6 +46,33 @@ def add_margins(x: np.ndarray, sr: int, seconds: float = MARGIN_SECONDS) -> np.n
     return np.concatenate([calm[:n], x, calm[n:]]).astype(np.float32)
 
 
+def split_at_pauses(x: np.ndarray, sr: int, pause: float = 0.6, shortest: float = 0.8) -> list[np.ndarray]:
+    """Une longue réponse (« je m'appelle… » pause « mon numéro est… ») en morceaux, chacun proche d'une phrase
+    d'entraînement. Les morceaux très courts (chiffres dictés un par un) restent ensemble."""
+    hop = sr // 50
+    n = x.size // hop
+    if n < 50:
+        return [x]
+    level = 10 * np.log10((x[:n * hop].reshape(n, hop) ** 2).mean(1) + 1e-10)
+    level = np.convolve(np.pad(level, 2, "edge"), np.ones(5) / 5, "valid")
+    low, high = np.percentile(level, 10), np.percentile(level, 95)
+    if high - low < 9:                                         # pas de pause nette : bruit continu ou parole continue
+        return [x]
+    voiced = np.flatnonzero(level > low + .35 * (high - low))
+    cuts = np.flatnonzero(np.diff(voiced) > pause * 50)
+    spans = list(zip(voiced[np.r_[0, cuts + 1]].tolist(), voiced[np.r_[cuts, voiced.size - 1]].tolist()))
+    short = lambda span: span[1] - span[0] < shortest * 50  # noqa: E731
+    merged, dictated = [spans[0]], short(spans[0])
+    for span in spans[1:]:
+        if dictated and short(span):
+            merged[-1] = (merged[-1][0], span[1])
+        else:
+            merged.append(span)
+            dictated = short(span)
+    edge = sr // 4
+    return [x[max(0, a * hop - edge):min(x.size, (b + 1) * hop + edge)] for a, b in merged]
+
+
 class GuidedScratchSTT(ScratchSTT):
     def __init__(self, model_name: str | None = None, checkpoint: str | Path = DEFAULT_CHECKPOINT, device: str = "cpu",
                  corpus: Path = CORPUS) -> None:
@@ -53,8 +81,13 @@ class GuidedScratchSTT(ScratchSTT):
         self.last_reading: Reading | None = None
 
     def log_probs(self, audio: np.ndarray, sr: int) -> np.ndarray:
-        signal = resample(self.validate_audio(audio, sr), sr, self.sample_rate).astype(np.float32)
-        wav = torch.from_numpy(add_margins(reduce_noise(signal), self.sample_rate)).to(self.device).unsqueeze(0)
+        return self._log_probs(self._clean(audio, sr))
+
+    def _clean(self, audio: np.ndarray, sr: int) -> np.ndarray:
+        return reduce_noise(resample(self.validate_audio(audio, sr), sr, self.sample_rate).astype(np.float32))
+
+    def _log_probs(self, signal: np.ndarray) -> np.ndarray:
+        wav = torch.from_numpy(add_margins(signal, self.sample_rate)).to(self.device).unsqueeze(0)
         with torch.inference_mode():
             lp, lengths = self.model(wav, torch.tensor([wav.shape[1]], device=self.device))
         return lp[:int(lengths[0]), 0].cpu().numpy()
@@ -67,5 +100,12 @@ class GuidedScratchSTT(ScratchSTT):
         """`expected` : informations demandées au client (numero_commande, nom, code_postal), jamais leur valeur.
         `names` : TOUS les prénoms et TOUS les noms de la boutique. Texte vide : lecture refusée, trop incertaine."""
         self.decoder.use_names(*names)
-        self.last_reading = self.decoder.read(self.log_probs(audio, sr), expected)
+        expected, signal = tuple(expected), self._clean(audio, sr)
+        # Seulement pour les trois informations d'identité : ailleurs, perdre un morceau (« ne… pas ») changerait le sens.
+        parts = split_at_pauses(signal, self.sample_rate) if set(expected) & set(IDENTITY) else [signal]
+        readings = [self.decoder.read(self._log_probs(p), expected) for p in parts]
+        kept = [r for r in readings if not r.rejected]
+        self.last_reading = readings[0] if len(readings) == 1 else Reading(
+            ". ".join(r.text for r in kept), min((r.confidence for r in kept), default=0.0),
+            any(r.guided for r in kept), not kept)
         return STTResult(self.last_reading.text, np.asarray(audio).shape[0] / sr, self.name)

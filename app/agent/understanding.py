@@ -122,8 +122,9 @@ _TOPICS = (
     ("articles", r"(?:quels?|quelle|liste).*(?:articles?|produits?)|qu ai je commande|j ai commande quoi|contenu|"
                  r"qu est ce (?:que j ai|qu il y a)|il y a quoi"),
     ("adresse", r"(?:quelle|quel|laquelle|rappel\w*|ou).*(?:adresse|livree? ?$)|adresse.*(?:enregistre|avez vous)"),
-    ("creneau", r"(?:quand|quelle heure|quel (?:creneau|moment|jour)).*(?:livr|recev|arriv|creneau)|(?:creneau|livraison).*prevue?|(?:livr|recev|arriv)\w*.*(?:quand|quelle heure|quel jour)"),
-    ("statut", r"ou en est|ou est (?:ma|mon)|statut|(?:pas|jamais) (?:encore |ete )?(?:recue?|arrivee?|livree?)\b|expediee? ?$|suivi de ma"),
+    ("creneau", r"\bdate prevue|(?:quand|quelle heure|quel (?:creneau|moment|jour)).*(?:livr|recev|arriv|creneau)|(?:creneau|livraison).*prevue?|(?:livr|recev|arriv)\w*.*(?:quand|quelle heure|quel jour)"),
+    ("statut", r"ou en est|ou est (?:ma|mon)|statut|(?:pas|jamais) (?:encore |ete )?(?:recue?|arrivee?|livree?)\b|expediee? ?$|suivi de ma|"
+               r"\b(?:informations?|renseignements?|nouvelles|details?)\b.*\bma (?:commande|livraison)"),
     ("autres", r"(?:mes|autres?|d autres) commandes?"),
 )
 _TALK = (
@@ -162,8 +163,9 @@ def _topic(table, f: str) -> str | None:
 
 
 def interpret(text: str, raw: NLUResult, state: DialogueState, memory: Memory, order: Order | None, faq: FAQ,
-              heard: bool = True) -> Reading:
-    """`heard` : le client a-t-il entendu la question jusqu'au bout ? Sinon son « oui » ne confirme rien."""
+              heard: bool = True, name_sure: bool = True) -> Reading:
+    """`heard` : le client a-t-il entendu la question jusqu'au bout ? Sinon son « oui » ne confirme rien.
+    `name_sure` : faux si stt-scratch a transcrit le nom librement (« elle heur ») ; on le redemande alors."""
     f, notes = fold(text), []
     name = raw.model_name
     question = text[:200]                                   # longueur maximale d'un slot pour la politique
@@ -222,6 +224,8 @@ def interpret(text: str, raw: NLUResult, state: DialogueState, memory: Memory, o
             return Reading(memory.offer, notes=notes)
         if ev.is_no(text):
             return Reading(decision=clarify("proposition_refusee"), notes=notes, drop_deferred=True)
+    elif memory.question == "info" and len((memory.need or {}).get("articles", ())) == 1 and memory.partial and ev.is_yes(text):
+        return result(I.MODIFIER_COMMANDE, {**memory.partial, S.ARTICLE: memory.need["articles"][0]})
     elif memory.question == "else" and (ev.is_no(text) or re.search(r"\bc est tout\b", f)) and not wanted:
         return result(I.AU_REVOIR)
     elif memory.question == "else" and ev.is_yes(text):
@@ -261,7 +265,9 @@ def interpret(text: str, raw: NLUResult, state: DialogueState, memory: Memory, o
     if not state.is_verified:
         if who.postal:
             slots[S.CODE_POSTAL] = who.postal[0]
-        if who.name and not (wanted and len(who.name.split()) > 4):
+        if who.name and not name_sure:
+            notes.append(f"nom transcrit sans certitude, redemandé : « {who.name} »")
+        elif who.name and not (wanted and len(who.name.split()) > 4):
             slots[S.NOM] = who.name.title() if who.name.islower() else who.name      # stt-scratch écrit sans majuscules
     for key in (S.NUMERO_COMMANDE, S.CODE_POSTAL, S.NOM):
         if raw.slots.get(key) and raw.slots[key] != slots.get(key):
@@ -286,7 +292,7 @@ def interpret(text: str, raw: NLUResult, state: DialogueState, memory: Memory, o
     if asks and not (wanted and ev.WANTS.search(f) and not informative and not (topic or "").startswith("possible")):
         if topic and not state.is_verified and not slots and state.deferred_request is not None and "livraison" not in f:
             return ask("apres_identite")                   # la demande en cours n'est pas remplacée
-        about_order = order is not None or S.NUMERO_COMMANDE in slots or re.search(r"\b(?:ma|mes|mon) (?:commande|colis|livraison)", f)
+        about_order = order is not None or S.NUMERO_COMMANDE in slots or re.search(r"\b(?:ma|mes|mon) (?:commande|colis|livraison)|\bdate prevue", f)
         if topic and about_order and not (topic.startswith("possible") and order is None) and "frais" not in f:
             return result(I.STATUT_COMMANDE, slots, focus=topic)
         entry = faq.answer(raw.slots.get(S.SUJET, "")) if raw.intent is I.QUESTION_FAQ else None
@@ -294,7 +300,7 @@ def interpret(text: str, raw: NLUResult, state: DialogueState, memory: Memory, o
             return result(I.QUESTION_FAQ, {S.SUJET: raw.slots[S.SUJET] if entry else question})
         if raw.intent in ACTION_INTENTS | {I.QUESTION_FAQ}:
             return result(I.QUESTION_FAQ, {S.SUJET: question})  # la FAQ ne connaît pas la réponse : on le dit
-    if topic in ("statut", "autres") and not wanted and not change:
+    if (topic in ("statut", "autres") or "date prevue" in f) and not wanted and not change:
         return result(I.STATUT_COMMANDE, slots, focus=topic)
 
     # ------------------------------------------------------------ actions

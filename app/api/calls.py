@@ -265,10 +265,11 @@ class CallManager:
         if problem is not None:
             outcome = call.conversation.not_heard(problem)
             return self._answer(call, emit, outcome, result, timings, warnings)
-        return self._turn(call, emit, text, heard, result, timings, warnings)
+        reading = getattr(stt, "last_reading", None)
+        return self._turn(call, emit, text, heard, result, timings, warnings, reading is None or reading.guided)
 
     def _turn(self, call: Call, emit: Emit, text: str, heard: bool, stt: STTResult | None, timings: dict[str, float],
-              warnings: list[str]) -> dict[str, Any]:
+              warnings: list[str], name_sure: bool = True) -> dict[str, Any]:
         sel = call.selection
         nlu, generator = LazyModel(self.service, "nlu", sel.nlu, warnings), None
         if sel.reply_mode == "generative":
@@ -276,7 +277,7 @@ class CallManager:
             generator = nlu if hasattr(real, "generate_reply") else None
             if generator is None:
                 warnings.append(f"Le modèle {nlu.name} ne reformule pas : réponses composées par Python.")
-        outcome = call.conversation.turn(text, nlu, heard, generator)
+        outcome = call.conversation.turn(text, nlu, heard, generator, name_sure)
         return self._answer(call, emit, outcome, stt, timings, warnings)
 
     def _answer(self, call: Call, emit: Emit, turn, stt, timings, warnings) -> dict[str, Any]:

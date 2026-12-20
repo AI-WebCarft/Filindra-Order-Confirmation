@@ -166,6 +166,8 @@ class Composer:
         fields, partial = need["manquants"], memory.partial
         if "numero_commande" in fields:
             return "De quelle commande s'agit-il ?"
+        if "article" in fields and len(need["articles"]) == 1:
+            return f"Cette commande ne contient que cet article : {product(need['articles'][0])}. Est-ce bien celui-là ?"
         if "article" in fields:
             return f"Pour quel article : {join([product(a) for a in need['articles']], 'ou')} ?"
         if "creneau" in fields:

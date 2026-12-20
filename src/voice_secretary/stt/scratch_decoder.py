@@ -243,10 +243,13 @@ def greedy(lp: np.ndarray) -> list[int]:
 
 # ---------------------------------------------------------------------- formes de réponse
 _ORDER = [None, "la", "c'est la", "c'est", "la commande", "c'est la commande", "commande", "numéro", "le numéro", "commande numéro",
-          "le numéro est", "le numéro c'est", "ma commande c'est la", "ma commande est la", "la commande numéro"]
+          "le numéro est", "le numéro c'est", "ma commande c'est la", "ma commande est la", "la commande numéro", "mon numéro est", "mon numéro c'est",
+          *(f"{start}numéro de commande{end}" for start in ("", "le ", "mon ", "et le ", "et mon ") for end in ("", " est", " c'est"))]
 _POSTAL = [None, "le", "c'est", "c'est le", "code postal", "mon code postal est", "le code postal est", "mon code postal",
-           "mon code postal c'est", "le code postal c'est", "le code c'est", "et le code postal c'est", "et le code postal est"]
-_NAME = [None, "je m'appelle", "je suis", "mon nom est", "au nom de", "c'est", "c'est au nom de", "mon nom c'est", "nom"]
+           "mon code postal c'est", "le code postal c'est", "le code c'est", "et le code postal c'est", "et le code postal est",
+           "et le code postal", "et mon code postal", "et mon code postal est", "et mon code postal c'est"]
+_NAME = [None, "je m'appelle", "je suis", "mon nom est", "au nom de", "c'est", "c'est au nom de", "mon nom c'est", "nom",
+         "alors je m'appelle", "bonjour je m'appelle", "oui je m'appelle", "et je m'appelle", "non je m'appelle", "non c'est", "le nom est", "le nom c'est"]
 _DIGIT = [cardinal(str(d)) for d in range(10)]
 _SUB100 = [cardinal(str(n)) for n in range(1, 100)] + ["quatre vingt"]
 _HUNDREDS = ["cent"] + [(d, ["cent", "cents"]) for d in _DIGIT[2:]]

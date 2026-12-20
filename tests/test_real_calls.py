@@ -28,6 +28,7 @@ def test_no_name_is_invented_from_fillers(text):
 
 @pytest.mark.parametrize("text", ["Je voudrais obtenir des informations sur ma commande.",
                                   "bonjour je voudrais benire tes informations sur ma commande",
+                                  "bonjour je voudrais benir des informations sur la commande",
                                   "Je souhaite connaître la date prévue de livraison.",
                                   "Je souhaite qu'en être la date prévue de l'évasion."])
 def test_asking_for_information_never_becomes_a_confirmation(call, text):  # noqa: F811

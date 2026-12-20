@@ -14,6 +14,10 @@ Interface d'origine, restaurée le 20/12/2026 depuis le commit `819da05`. **Aucu
 « 20••• », à l'écran et dans la transcription copiée, dès que l'identité est vérifiée ou bloquée, ou que l'appel se termine.
 Le serveur garde la valeur complète pour la vérification.
 
+**Carte « Demande en cours »** : chaque champ a sa ligne orange, seulement quand sa valeur change. Elle part du mot qui donne la
+valeur, sinon du dernier mot de la phrase. Le nom dicté s'affiche « à confirmer » jusqu'à la vérification d'identité ; le
+statut et la livraison n'apparaissent qu'après.
+
 La police Inter est chargée depuis Google Fonts, comme à l'origine ; hors ligne, Segoe UI prend le relais.
 
 La version simplifiée, retirée, reste consultable : étiquette Git `interface-simplifiee`.

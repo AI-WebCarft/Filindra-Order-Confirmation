@@ -117,7 +117,7 @@ def test_card_says_only_what_the_server_knows(api):
     assert first["request"] == {"action": "annuler", "status": "pending"} and first["order"] == {"id": "1042"}
     assert first["client"] is None and first["status"] is None and first["identity"] == "pending"
     read = cards(IDENTITY)
-    assert read["identity"] == "review" and read["client"] is None and read["status"] is None       # rien n'est vérifié
+    assert read["identity"] == "review" and read["client_status"] == "confirm" and read["status"] is None       # rien n'est vérifié
     asked = cards("oui")
     assert asked["request"] == {"action": "annuler", "status": "confirm"} and asked["identity"] == "verified"
     assert asked["order"] == {"id": "1042", "products": ["Casque audio"], "total_cents": 7900}

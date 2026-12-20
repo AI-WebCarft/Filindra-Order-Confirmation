@@ -124,7 +124,7 @@ _TOPICS = (
     ("adresse", r"(?:quelle|quel|laquelle|rappel\w*|ou).*(?:adresse|livree? ?$)|adresse.*(?:enregistre|avez vous)"),
     ("creneau", r"\bdate prevue|(?:quand|quelle heure|quel (?:creneau|moment|jour)).*(?:livr|recev|arriv|creneau)|(?:creneau|livraison).*prevue?|(?:livr|recev|arriv)\w*.*(?:quand|quelle heure|quel jour)"),
     ("statut", r"ou en est|ou est (?:ma|mon)|statut|(?:pas|jamais) (?:encore |ete )?(?:recue?|arrivee?|livree?)\b|expediee? ?$|suivi de ma|"
-               r"\b(?:informations?|renseignements?|nouvelles|details?)\b.*\bma (?:commande|livraison)"),
+               r"\b(?:informations?|renseignements?|nouvelles|details?)\b.*\b(?:ma|la|cette) commande|(?:informations?|renseignements?) sur ma livraison"),
     ("autres", r"(?:mes|autres?|d autres) commandes?"),
 )
 _TALK = (

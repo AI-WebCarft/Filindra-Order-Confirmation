@@ -67,13 +67,15 @@ export function createEngine({ mic, player, request = (...a) => fetch(...a), sil
   /* ---------- carte : seulement ce qui a changé */
   function showCard(next) {
     if (!next) return;
-    const put = (field, value, status, source) => on.onFieldUpdate({ field, value, status, source });
-    const changed = (k) => JSON.stringify(next[k] ?? null) !== JSON.stringify(card[k] ?? null);
-    const diff = Object.fromEntries(["request", "order", "status", "delivery", "client", "identity"].map((k) => [k, changed(k)]));
+    const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null), old = card;
+    const diff = Object.fromEntries(["request", "order", "status", "delivery", "client", "client_status", "identity"].map((k) => [k, !same(next[k], old[k])]));
+    /* `fresh` : la valeur elle-même est nouvelle, donc animée ; « à confirmer » qui disparaît ne l'est pas */
+    const put = (field, value, status, source, before = old[field]) => on.onFieldUpdate({ field, value, status, source, fresh: value != null && !same(value, before) });
     card = next;
-    if (diff.request) put("request", next.request?.action, next.request?.status, "intent");
+    if (diff.request) put("request", next.request?.action, next.request?.status, "intent", old.request?.action);
     if (diff.order) put("order", next.order, "set", "order");
-    for (const k of ["status", "delivery", "client"]) if (diff[k]) put(k, next[k], "set");
+    for (const k of ["status", "delivery"]) if (diff[k]) put(k, next[k], "set", k);
+    if (diff.client || diff.client_status) put("client", next.client, next.client_status ?? "set", "client");
     if (diff.identity) put("identity", next.identity, next.identity === "verified" ? "set" : "pending", "postal");
   }
 

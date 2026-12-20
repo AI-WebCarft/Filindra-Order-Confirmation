@@ -38,7 +38,7 @@ confirmation explicite avant toute écriture, garde-fou RAM (marge de 0,8 Go inc
 checkpoints, jeux de données. Qwen reste un outil d'évaluation, jamais un choix client.
 
 ## 5. Tests
-- Python : **2 704 réussis, 0 échec, 218 non lancés** (entraînement sur CPU, sur demande). Navigateur : **25 réussis, 0 échec**.
+- Python : **2 705 réussis, 0 échec, 218 non lancés** (entraînement sur CPU, sur demande). Navigateur : **26 réussis, 0 échec**.
 - Application réelle, texte tapé : identité, confirmation, demande de conseiller, abandon, fin d'appel ; ordinateur,
   mobile, thèmes clair et sombre, français et arabe (interface restaurée).
 - Application réelle, **voix de synthèse envoyées à l'API**, sans micro ni page, quatre phrases par appel :

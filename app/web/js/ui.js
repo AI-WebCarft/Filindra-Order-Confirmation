@@ -53,9 +53,15 @@ export function startUI(engine) {
   }
   function flash(el) { el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash"); }
 
+  /* valeur sans pastille dans la phrase (nom, statut, livraison) : le mot qui la dit, sinon le dernier mot de la phrase */
+  function spokenWord(value) {
+    const key = (s) => s.toLowerCase().normalize("NFD").replace(/[^\p{L}\d ]/gu, ""), wanted = key(value).split(" ").filter((w) => w.length > 2);
+    const said = [...document.querySelectorAll(".msg:last-child .w")];
+    return said.findLast((w) => wanted.includes(key(w.textContent))) ?? said.at(-1);
+  }
   /* lien animé entre le mot reconnu et le champ qu'il remplit */
-  function link(source, to) {
-    const all = document.querySelectorAll(`.msg:last-child [data-entity="${source}"]`), from = all[all.length - 1];
+  function link(source, to, value) {
+    const all = document.querySelectorAll(`.msg:last-child [data-entity="${source}"]`), from = all[all.length - 1] ?? (value && spokenWord(value));
     if (!from) return;
     if (from.classList.contains("chip")) from.classList.add("lit");
     if (calm()) return;
@@ -300,16 +306,15 @@ export function startUI(engine) {
     if (delta) addWord(message(id, who), delta);
     if (final) finish(id, who, interrupted);
   }
-  engine.on.onFieldUpdate = ({ field, value, status, source }) => {
+  engine.on.onFieldUpdate = ({ field, value, status, source, fresh }) => {
     if (field === "identity") {
       state.identity = value === "review" ? "pending" : value; renderCard();          // relecture : la vérification est en cours
       if (status === "set") { maskTranscript(); Sound.play("cut"); } else if (value === "locked") maskTranscript();
       if (source) link(source, $("identity"));
       return;
     }
-    state.fields[field] = { value, status }; renderCard(); if (value == null) return;
-    flash(rows[field]);
-    if (source) link(source, rows[field]);
+    state.fields[field] = { value, status }; renderCard(); if (!fresh) return;
+    flash(rows[field]); link(source, rows[field], fieldText(field));
   };
   engine.on.onStateChange = ({ state: s, outcome, order }) => (s === "ended" ? endCall(outcome, order) : setVoice(s));
   engine.on.onHelp = (kind) => { if (kind === "pause" && state.phase === "call" && state.mic === "on") toggleMic(); };   // l'assistante vient d'annoncer la pause

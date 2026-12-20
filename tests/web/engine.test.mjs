@@ -160,3 +160,24 @@ test("code postal d'une adresse à confirmer : jamais pris pour celui de l'ident
   const s = setup(); await started(s); s.answers.push(s.reply("Confirmez-vous 12 rue des Lilas, 20100 Casablanca ?")); s.engine.sendText("voilà"); await until(() => s.mic.listens.length === 2, "écoute");
   assert.deepEqual(s.said.agent.at(-1).entities, []);
 });
+test("carte : chaque champ est animé seul, et seulement quand sa valeur change", async () => {
+  const s = setup(); await started(s);
+  const play = async (card) => {
+    s.fields.length = 0; s.answers.push(s.reply("Bien.", { card })); const n = s.mic.listens.length;
+    s.engine.sendText("suite"); await until(() => s.mic.listens.length > n, "écoute");
+    return s.fields.filter((f) => f.field !== "identity" && f.fresh).map((f) => f.field);
+  };
+  let card = { ...CARD, client_status: "set" };
+  const next = (o) => play(card = { ...card, ...o });
+  assert.deepEqual(await next({ request: { action: "annuler", status: "pending" } }), ["request"]);
+  assert.deepEqual(await next({ order: { id: "1042" } }), ["order"]);
+  assert.deepEqual(await next({ client: "Sara Benali", client_status: "confirm" }), ["client"]);
+  assert.deepEqual(await next({}), []);
+  assert.deepEqual(await next({ client_status: "set" }), []);                        // confirmé : même nom, rien à animer
+  assert.equal(s.fields.find((f) => f.field === "client").status, "set");            // mais « à confirmer » disparaît
+  assert.deepEqual(await next({ status: "en_attente" }), ["status"]);
+  assert.deepEqual(await next({ delivery: "soiree" }), ["delivery"]);
+  assert.deepEqual(await next({ request: { action: "annuler", status: "confirm" } }), []);
+  assert.deepEqual(await next({ status: "annulee" }), ["status"]);
+  assert.deepEqual(await next({ client: null }), []);                                // champ vidé : rien à montrer
+});

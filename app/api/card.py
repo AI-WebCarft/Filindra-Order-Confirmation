@@ -11,7 +11,7 @@ _ACTIONS = {I.ANNULER_COMMANDE: "annuler", I.CONFIRMER_COMMANDE: "confirmer", I.
 
 
 def card(session, order) -> dict[str, Any]:
-    """`order` : commande du client vérifié, ou None. Avant la vérification, seul le numéro dicté est renvoyé."""
+    """`order` : commande du client vérifié, ou None. Avant la vérification : seulement ce que le client a dicté."""
     state, audit = session.state, session.store.audit_entries(session.state.session_id)
     request = None
     if state.pending_action is not None:
@@ -23,6 +23,7 @@ def card(session, order) -> dict[str, Any]:
 
     customer = session.store.get_customer(state.verified_customer_id) if state.is_verified else None
     given = state.identity_slots.get("numero_commande")
+    said = None if state.is_verified or state.is_locked else state.identity_slots.get("nom")     # dit par le client, pas vérifié
     if order is not None:
         shown = {"id": str(order.order_id), "products": [i.product for i in order.items], "total_cents": order.total_cents}
     else:
@@ -31,5 +32,6 @@ def card(session, order) -> dict[str, Any]:
                 "review" if state.identity_review is not None else
                 "pending" if state.identity_slots or state.deferred_request else "none")
     return {"request": request, "order": shown, "status": order.status.value if order else None,
-            "delivery": order.delivery_slot if order else None, "client": customer.full_name if customer else None,
+            "delivery": order.delivery_slot if order else None, "client": customer.full_name if customer else said,
+            "client_status": "confirm" if said else "set",
             "identity": identity, "executed": [a["action"] for a in audit]}

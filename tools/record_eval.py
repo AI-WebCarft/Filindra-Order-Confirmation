@@ -1,6 +1,8 @@
 """Enregistrement du jeu d'évaluation audio de l'équipe (§4.2 f) – page Gradio locale.
 
 Lancer :  .venv\\Scripts\\python.exe tools\\record_eval.py   puis http://127.0.0.1:7861
+          .venv\\Scripts\\python.exe tools\\record_eval.py --jeu stt   (36 phrases du banc STT : numéros, codes postaux,
+          noms, négations ; mêmes phrases que le banc synthétique, pour comparer votre voix réelle aux voix de synthèse)
 
 - Phrases lues : `data/nlu/test_humain.jsonl` (à écrire par l'équipe) ; à défaut, `test_synth.jsonl`
   avec un avertissement (jeu provisoire).
@@ -34,7 +36,17 @@ MANIFEST = AUDIO_DIR / "manifest.csv"
 FIELDS = ["code_locuteur", "phrase_id", "texte", "intention", "duree_s", "fichier", "date"]
 
 
+def stt_prompts() -> tuple[list[dict], str]:
+    """Les 36 phrases « evaluation » du banc STT (evaluation/stt_synthetique/phrases.csv), dans l'ordre."""
+    with (ROOT / "evaluation" / "stt_synthetique" / "phrases.csv").open(encoding="utf-8") as f:
+        rows = [r for r in csv.DictReader(f) if r["jeu"] == "evaluation"]
+    return ([{"id": r["id"], "text": r["texte"], "intent": r["attendu"] or "-"} for r in rows],
+            "Phrases : banc STT (36 phrases). Mesure ensuite : evaluation\\eval_stt_synthetique.py --voix-reelle <code>.")
+
+
 def load_prompts() -> tuple[list[dict], str]:
+    if "--jeu" in sys.argv and sys.argv[sys.argv.index("--jeu") + 1:][:1] == ["stt"]:
+        return stt_prompts()
     human = ROOT / "data" / "nlu" / "test_humain.jsonl"
     if human.exists():
         src, note = human, "Phrases : test_humain (jeu définitif)."

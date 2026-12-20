@@ -5,7 +5,11 @@
     .venv\\Scripts\\python.exe evaluation\\eval_stt_synthetique.py --sons <dossier> --jeu evaluation --modeles whisper
 
 Voix de SYNTHÈSE (3 voix françaises de Windows), au calme puis avec un bruit de fond de 12 dB : ces chiffres comparent des
-décodages, ils ne prédisent pas la qualité avec un vrai client. Le test final MLS / FLEURS n'est pas utilisé ici.
+décodages, ils ne prédisent pas la qualité avec un vrai client.
+
+Voix RÉELLE : `--voix-reelle L01` lit les mêmes phrases enregistrées par `tools\\record_eval.py --jeu stt`
+(data/audio_eval/L01/, jamais versionné) ; résultats dans data/audio_eval/resultats/ (exclu de Git). Un seul modèle est
+chargé à la fois ; lancer un modèle par commande sur un PC de 8 Go. Le test final MLS / FLEURS n'est pas utilisé ici.
 « Exact » : l'identité lue par l'application dans la transcription est exactement celle qui a été dite.
 """
 
@@ -15,6 +19,7 @@ import argparse
 import csv
 import json
 import os
+import re
 import sys
 import time
 from pathlib import Path
@@ -48,6 +53,24 @@ def sound(folder: Path, voice: str, phrase: str, noisy: bool) -> np.ndarray:
     return (y + noise * np.sqrt((x ** 2).mean()) * 10 ** (-(12 if noisy else 35) / 20) / noise.std()).astype(np.float32)
 
 
+def recorded(code: str, phrase: str) -> np.ndarray | None:
+    """Enregistrement réel, tel quel (le micro garde déjà ses silences) ; None si la phrase n'a pas été enregistrée."""
+    path = ROOT / "data" / "audio_eval" / code / f"{phrase}.wav"
+    if not path.exists():
+        return None
+    x, sr = load_audio(path)
+    return resample(x, sr, 16000).astype(np.float32)
+
+
+NEGATION = re.compile(r"\b(non|ne|n|pas|plus|jamais)\b")
+
+
+def negations(refs: list[str], hyps: list[str]) -> str:
+    """Phrases négatives dont la négation survit à la transcription : une négation perdue inverse le sens."""
+    asked = [(r, h) for r, h in zip(refs, hyps) if NEGATION.search(fold(r))]
+    return f"{sum(bool(NEGATION.search(fold(h))) for _, h in asked)}/{len(asked)}"
+
+
 def load(name: str):
     import torch
 
@@ -62,7 +85,7 @@ def load(name: str):
     return registry.create("stt", registered), NameHints(customers)
 
 
-def evaluate(name: str, rows: list[dict], folder: Path) -> dict:
+def evaluate(name: str, rows: list[dict], folder: Path | None, speaker: str | None = None) -> dict:
     import psutil
 
     before = psutil.Process().memory_info().rss
@@ -70,10 +93,13 @@ def evaluate(name: str, rows: list[dict], folder: Path) -> dict:
     model, hints = load(name)
     load_s, out = time.perf_counter() - t0, []
     model.transcribe(np.random.default_rng(0).standard_normal(16000).astype(np.float32) * .01, 16000)      # mise en route
-    for noisy in (False, True):
-        for voice in VOICES:
+    for noisy in ((False,) if speaker else (False, True)):
+        for voice in ((speaker,) if speaker else VOICES):
             for r in rows:
-                x, asked = sound(folder, voice, r["id"], noisy), tuple(f for f in r["attendu"].split("|") if f)
+                x = recorded(speaker, r["id"]) if speaker else sound(folder, voice, r["id"], noisy)
+                if x is None:
+                    continue
+                asked = tuple(f for f in r["attendu"].split("|") if f)
                 t0 = time.perf_counter()
                 text = (hints.transcribe(model, x, 16000, asked) if hints else model.transcribe(x, 16000)).text
                 seconds = time.perf_counter() - t0
@@ -85,13 +111,16 @@ def evaluate(name: str, rows: list[dict], folder: Path) -> dict:
                             "lu": dict(zip(FIELDS, ("|".join(got.order), "|".join(got.postal), fold(got.name or ""))))
                             if asked else None})
     rss = (psutil.Process().memory_info().rss - before) / 1e9
+    if not out:
+        sys.exit("Aucun enregistrement trouvé : lancer d'abord tools\\record_eval.py --jeu stt.")
     truth = {r["id"]: r for r in rows}
 
     def summary(items: list[dict]) -> dict:
         s = score([o["reference"] for o in items], [o["transcription"] for o in items])
         table = {"n": len(items), "wer": round(s.wer, 3), "cer": round(s.cer, 3),
                  "vides": sum(not o["transcription"] for o in items),
-                 "nombres": number_accuracy([o["reference"] for o in items], [o["transcription"] for o in items])}
+                 "nombres": number_accuracy([o["reference"] for o in items], [o["transcription"] for o in items]),
+                 "negations_gardees": negations([o["reference"] for o in items], [o["transcription"] for o in items])}
         for field in FIELDS:
             asked = [o for o in items if truth[o["id"]][field]]
             right = [o for o in asked if o["lu"][field] == fold(truth[o["id"]][field])]
@@ -103,22 +132,35 @@ def evaluate(name: str, rows: list[dict], folder: Path) -> dict:
     return {"modele": name, "chargement_s": round(load_s, 2), "memoire_go": round(rss, 2),
             "latence_mediane_s": late[len(late) // 2], "latence_p95_s": late[int(len(late) * .95)],
             "rtf": round(sum(late) / sum(o["audio_s"] for o in out), 3),
-            "calme": summary([o for o in out if not o["bruit"]]), "bruit_12_dB": summary([o for o in out if o["bruit"]]),
+            "calme": summary([o for o in out if not o["bruit"]]),
+            **({} if speaker else {"bruit_12_dB": summary([o for o in out if o["bruit"]])}),
             "phrases": out}
 
 
 def main() -> None:
     sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--sons", type=Path, required=True)
+    ap.add_argument("--sons", type=Path, help="dossier des voix de synthèse")
+    ap.add_argument("--voix-reelle", metavar="CODE", help="code locuteur enregistré (ex. L01) au lieu des voix de synthèse")
     ap.add_argument("--jeu", choices=["reglage", "evaluation"], default="reglage")
     ap.add_argument("--modeles", nargs="+", choices=["avant", "apres", "whisper"], default=["avant", "apres"])
     args = ap.parse_args()
     with (ROOT / "evaluation/stt_synthetique/phrases.csv").open(encoding="utf-8") as f:
         rows = [r for r in csv.DictReader(f) if r["jeu"] == args.jeu]
+    if args.voix_reelle:
+        if not re.fullmatch(r"L\d{2}", args.voix_reelle):
+            ap.error("code locuteur attendu : L01, L02…")
+        args.jeu, rows = "evaluation", [r for r in csv.DictReader((ROOT / "evaluation/stt_synthetique/phrases.csv")
+                                                                   .open(encoding="utf-8")) if r["jeu"] == "evaluation"]
+    elif args.sons is None:
+        ap.error("--sons ou --voix-reelle est obligatoire")
     for name in args.modeles:
-        report = {"jeu": args.jeu, **evaluate(name, rows, args.sons)}
-        path = ROOT / "evaluation" / "results" / f"stt_synthetique_{args.jeu}_{name}.json"
+        report = {"jeu": args.jeu, **evaluate(name, rows, args.sons, args.voix_reelle)}
+        if args.voix_reelle:
+            path = ROOT / "data" / "audio_eval" / "resultats" / f"stt_{args.voix_reelle}_{name}.json"
+            path.parent.mkdir(parents=True, exist_ok=True)
+        else:
+            path = ROOT / "evaluation" / "results" / f"stt_synthetique_{args.jeu}_{name}.json"
         path.write_text(json.dumps(report, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
         print(json.dumps({k: v for k, v in report.items() if k != "phrases"}, ensure_ascii=False, indent=1))
 

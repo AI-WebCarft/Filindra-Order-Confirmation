@@ -50,7 +50,7 @@ def test_reference_session_is_reconstructed(tmp_path, reference):
 def test_conversation_messages(tmp_path, reference):
     view = load_session(list_sessions(tmp_path)[0])
     plain = conversation_messages(view)
-    assert plain[0]["role"] == "assistant" and "assistante virtuelle" in plain[0]["content"]
+    assert plain[0]["role"] == "assistant" and "Je suis Filindra" in plain[0]["content"]
     assert [m["role"] for m in plain[1:]] == ["user", "assistant"] * 4
     detailed = conversation_messages(view, show_details=True)
     text = "\n".join(m["content"] for m in detailed)

@@ -15,6 +15,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from voice_secretary.orders.actions import (
+    ConcurrentChangeError,
     REQUIRED_CHECKS,
     ActionType,
     Approval,
@@ -220,6 +221,12 @@ class OrderStore:
             raise UnauthorizedWriteError(f"Transition interdite ({before.status.value} → {action.action_type.value}).")
 
         with self._conn:  # transaction : écriture + audit, ou rien
+            # Écriture CONDITIONNELLE : seulement si le statut est encore celui qui a été vérifié. Deux appels qui
+            # annulent la même commande au même instant : SQLite sérialise les écritures, le second ne modifie rien.
+            changed = self._conn.execute("UPDATE orders SET status = status WHERE order_id = ? AND status = ?",
+                                         (action.order_id, before.status.value)).rowcount
+            if changed != 1:
+                raise ConcurrentChangeError(f"La commande {action.order_id} a changé pendant la demande.")
             self._write(action, before)
             after = self.get_order(action.order_id)
             self._conn.execute(
@@ -235,8 +242,10 @@ class OrderStore:
     def _write(self, action: OrderAction, before: Order) -> None:
         new_status = resulting_status(action.action_type)
         if new_status is not None:
-            self._conn.execute("UPDATE orders SET status = ? WHERE order_id = ?",
-                               (new_status.value, action.order_id))
+            changed = self._conn.execute("UPDATE orders SET status = ? WHERE order_id = ? AND status = ?",
+                                         (new_status.value, action.order_id, before.status.value)).rowcount
+            if changed != 1:
+                raise ConcurrentChangeError(f"La commande {action.order_id} a changé pendant la demande.")
         elif action.action_type is ActionType.MODIFY_ADDRESS:
             self._conn.execute("UPDATE orders SET delivery_address = ? WHERE order_id = ?",
                                (action.new_value, action.order_id))

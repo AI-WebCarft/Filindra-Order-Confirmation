@@ -52,6 +52,14 @@ def check_transition(status: OrderStatus, action: ActionType) -> RuleResult:
     return RuleResult(False, reason)
 
 
+MODIFICATIONS = (A.MODIFY_ADDRESS, A.MODIFY_SLOT, A.MODIFY_QUANTITY)
+
+
+def available_actions(status: OrderStatus) -> frozenset[ActionType]:
+    """Actions encore possibles sur une commande dans ce statut : la seule source pour ce que l'agente propose."""
+    return _ALLOWED[status]
+
+
 def resulting_status(action: ActionType) -> OrderStatus | None:
     """Nouveau statut après l'action, ou None si le statut ne change pas."""
     return {A.CONFIRM: S.CONFIRMEE, A.CANCEL: S.ANNULEE}.get(action)

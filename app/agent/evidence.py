@@ -175,6 +175,7 @@ def find_name(text: str, proposed: str | None, expected: bool) -> str | None:
     if expected and not is_question(text):
         # « je ne sais pas » ou « je veux… » n'est pas un nom : seules les propositions sans phrase comptent
         clean = find_runs([c for c in clauses(text) if not _SENTENCE.search(fold(c) + " ")])
+        clean = list({fold(" ".join(r)): r for r in clean}.values())     # « Sara Benali, Sara Benali » : nom répété
         if len(clean) == 1 and len(clean[0]) <= 4:
             return " ".join(clean[0])
         if len(clean) == 2 and len(clean[0]) == len(clean[1]) == 1 and f"{clean[0][0]}, {clean[1][0]}" in text:

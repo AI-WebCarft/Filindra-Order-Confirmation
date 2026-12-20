@@ -60,3 +60,7 @@ class Approval:
 
 class UnauthorizedWriteError(PermissionError):
     """Tentative d'écriture sans approbation complète."""
+
+
+class ConcurrentChangeError(UnauthorizedWriteError):
+    """La commande a changé entre la vérification et l'écriture (autre appel simultané) : rien n'a été écrit."""

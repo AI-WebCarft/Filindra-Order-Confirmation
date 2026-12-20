@@ -57,6 +57,7 @@ class Conversation:
     def start(self, nlu_name: str, reply_mode: str) -> str:
         self._log("session_start", nlu=nlu_name, reply_mode=reply_mode)
         reply = self.composer.welcome()
+        self.memory.contact = None if reply.question == "contact" else True
         self._say(reply, None, reply.text, "composeur")
         return reply.text
 
@@ -128,6 +129,10 @@ class Conversation:
                   retained=reading.proposal, notes=reading.notes, question_heard=heard)
 
         pending, deferred = state.pending_action, state.deferred_request
+        if reading.contact is not None:
+            self.memory.contact = reading.contact
+        elif self.memory.contact is None and reading.proposal is not None:
+            self.memory.contact = True            # le client a pris la main (demande, identité) : on ne repose pas la question
         self._note_private()
         if reading.drop_deferred:                 # ne fait que renoncer : aucun droit n'est accordé
             state.deferred_request = None

@@ -56,6 +56,7 @@ class Memory:
     tries: Counter = field(default_factory=Counter)     # fois où chaque information d'identité a été redemandée
     used: Counter = field(default_factory=Counter)
     known_order: int | None = None               # commande déjà décrite au client
+    contact: bool | None = True                  # None : la personne n'a pas encore dit si elle a passé la commande
 
 
 @dataclass
@@ -68,6 +69,7 @@ class Reading:
     notes: list[str] = field(default_factory=list)      # corrections apportées au modèle, pour le journal
     drop_deferred: bool = False                  # le client renonce à la demande mise de côté
     correct: list[str] = field(default_factory=list)    # informations d'identité que le client dit mal notées
+    contact: bool | None = None                  # True : la personne dit avoir passé la commande
 
 
 ACTION_INTENTS = {I.ANNULER_COMMANDE, I.CONFIRMER_COMMANDE, I.MODIFIER_COMMANDE}
@@ -100,6 +102,20 @@ _NEGATED = {
     I.CONFIRMER_COMMANDE: re.compile(_NOT_BEFORE + r"(?:confirm|valid)|\bne (?:l |la |le |les )?(?:confirm|valid)\w*"),
     I.MODIFIER_COMMANDE: re.compile(_NOT_BEFORE + r"(?:chang|modif)|\bne (?:l |la |le |les )?(?:chang|modif)\w*"),
 }
+#: « change le nom », « corrigez le code postal » : le client corrige une information d'identité, il ne modifie pas sa commande
+_FIX_IDENTITY = re.compile(r"\b(?:chang|modif|corrig|rectifi|remplac)\w*\s+(?:(?:le|la|l|mon|ma|de|du|votre)\s+)?"
+                           r"(?:nom|prenom|code postal|code|numero)\b")
+#: « elle n'est pas là », « il est au travail », « rappelez plus tard »
+_AWAY = re.compile(r"\b(?:pas (?:la|ici|disponible|present\w*|a la maison)|absente?|indisponible|sorti\w*|au travail|occupee?|"
+                   r"rappel\w*|plus tard|en voyage|en deplacement|dort)\b")
+#: « non », « ce n'est pas moi », « c'est son mari », « vous vous êtes trompée de numéro »
+_NOT_ME = re.compile(r"^(?:non|nan)\b|\b(?:pas moi|ce n est pas (?:moi|elle|lui|la personne)|c est (?:son|sa|mon|ma) \w+|"
+                     r"je suis (?:son|sa) \w+|mauvais numero|erreur de numero|(?:vous )?vous (?:etes )?trompe\w*)\b")
+#: demande formulée (« je voudrais », « pouvez-vous ») : un verbe seul (« modifier ») ne remplace jamais la demande en cours
+_EXPLICIT = re.compile(r"\b(?:je (?:veux|voudrais|souhaite\w*|aimerais|desire|prefere\w*)|j aimerais|pouvez vous|peux tu|"
+                       r"il faut|faudrait|merci de)\b")
+#: changement d'avis explicite : « finalement », « plutôt », « en fait » ; sans lui, la demande initiale est gardée
+_SWITCH = re.compile(r"\b(?:finalement|plutot|en fait|a la place|au lieu d|change d avis|autre chose|non je (?:veux|voudrais))\b")
 _GIVE_UP = re.compile(r"\b(laiss\w* tomber|oubli\w*(?: ca)?$|(?:finalement|en fait) non|j ai change d avis|non finalement|c est pas la peine)\b")
 #: sujets que le score par mots-clés confond avec « livraison »
 _FAQ_SUBJECTS = (
@@ -179,6 +195,9 @@ def interpret(text: str, raw: NLUResult, state: DialogueState, memory: Memory, o
                        offer=NLUResult(intent, slots, name))
 
     wanted = _actions(f, text)
+    if I.MODIFIER_COMMANDE in wanted and _FIX_IDENTITY.search(f):
+        wanted.discard(I.MODIFIER_COMMANDE)
+        notes.append("« changer » porte sur une information d'identité : correction, pas une modification de commande")
     if _HUMAN.search(f) and not re.search(r"\b(?:etes vous|vous etes)\b", f):                                    # avant tout le reste : jamais une modification de commande
         wanted.discard(I.MODIFIER_COMMANDE)
         wanted = {i for i in wanted if not _NEGATED[i].search(f)}
@@ -189,6 +208,9 @@ def interpret(text: str, raw: NLUResult, state: DialogueState, memory: Memory, o
         return Reading(decision=inform(talk), notes=notes)
     if re.search(r"^(?:mais |et )?pourquoi\b", f) and len(f.split()) <= 6:
         return Reading(decision=inform("pourquoi"), notes=notes)
+
+    if memory.question == "contact" and memory.contact is None and (found := _contact_answer(text, f, raw, wanted, notes)):
+        return found
 
     products = [i.product for i in order.items] if order else []
     change = _modification(text, f, raw, memory, products, bool(wanted & {I.MODIFIER_COMMANDE}))
@@ -223,6 +245,9 @@ def interpret(text: str, raw: NLUResult, state: DialogueState, memory: Memory, o
             notes.append("le client accepte la demande proposée")
             return Reading(memory.offer, notes=notes)
         if ev.is_no(text):
+            kept = state.deferred_request
+            if kept is not None and kept.intent is not memory.offer.intent:      # refus du changement : la demande initiale reste
+                return Reading(decision=clarify("demande_gardee", intention=kept.intent.value), notes=notes)
             return Reading(decision=clarify("proposition_refusee"), notes=notes, drop_deferred=True)
     elif memory.question == "info" and len((memory.need or {}).get("articles", ())) == 1 and memory.partial and ev.is_yes(text):
         return result(I.MODIFIER_COMMANDE, {**memory.partial, S.ARTICLE: memory.need["articles"][0]})
@@ -318,6 +343,13 @@ def interpret(text: str, raw: NLUResult, state: DialogueState, memory: Memory, o
         sure = raw.confidence is None or raw.confidence >= MIN_ACTION_CONFIDENCE
         if intent is I.MODIFIER_COMMANDE and _DAYS.search(f) and not change:
             return ask("jour_non_modifiable")
+        before = state.deferred_request.intent if state.deferred_request is not None else None
+        if before in ACTION_INTENTS and before is not intent and not _SWITCH.search(f) and not \
+                (_EXPLICIT.search(f) and not gives_identity):
+            # la demande mise de côté n'est remplacée que sur une demande explicite, jamais sur un mot isolé
+            notes.append(f"{intent.value} entendu pendant la demande {before.value} : le client choisit")
+            return Reading(decision=clarify("changement_intention", avant=before.value, intention=intent.value),
+                           notes=notes, offer=NLUResult(intent, slots, name))
         if agrees and sure:
             return result(intent, slots)
         notes.append(f"modèle : {raw.intent.value} ({raw.confidence or 0:.2f}), phrase : {intent.value} → vérification")
@@ -352,6 +384,28 @@ def interpret(text: str, raw: NLUResult, state: DialogueState, memory: Memory, o
     if raw.intent is I.HORS_SUJET and memory.expected and not ev.is_question(text) and len(f.split()) <= 3:
         return ask("non_compris", attendu=memory.expected)
     return result(raw.intent, {**slots, **({S.SUJET: raw.slots[S.SUJET]} if S.SUJET in raw.slots else {})})
+
+
+def _contact_answer(text: str, f: str, raw: NLUResult, wanted: set[I], notes: list[str]) -> Reading | None:
+    """Réponse à « Est-ce que je suis bien en communication avec la personne ayant passé cette commande ? ».
+
+    Seul un « oui » clair ouvre la confirmation ; même alors, l'identité est vérifiée comme pour toute demande.
+    None : le client parle d'autre chose (une demande, une question) et la conversation suit son cours normal."""
+    if re.search(r"\b(?:au revoir|bonne (?:journee|soiree)|a bientot)\b", f):
+        return None                                          # fin d'appel : traitée comme d'habitude
+    if _AWAY.search(f):
+        notes.append("personne absente : aucun détail donné, pas de rappel promis")
+        return Reading(decision=clarify("contact_indisponible"), notes=notes, contact=False)
+    if _NOT_ME.search(f) and not ev.mentions_yes(text):
+        notes.append("pas la personne qui a commandé : aucun détail donné")
+        return Reading(decision=clarify("contact_autre_personne"), notes=notes)
+    if ev.is_yes(text, frozenset("c est moi bien je suis elle lui la personne meme moi meme effectivement allo".split())):
+        notes.append("la personne confirme avoir passé la commande : vérification d'identité avant tout")
+        return Reading(NLUResult(I.CONFIRMER_COMMANDE, {}, "contexte"), notes=notes, contact=True)
+    if wanted or ev.is_question(text) or ev.mentions_yes(text) or _topic(_TOPICS, f) or _topic(_FAQ_SUBJECTS, f) or \
+            raw.intent not in (I.HORS_SUJET, I.AFFIRMER, I.NIER):
+        return None
+    return Reading(decision=clarify("contact_a_preciser"), notes=notes)
 
 
 def _reviewing(state: DialogueState) -> bool:

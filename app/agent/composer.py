@@ -15,7 +15,7 @@ from typing import Any, Callable
 from agent.understanding import ACTION_INTENTS, AgentDecision as A, Memory, proposal_of
 from voice_secretary.dialogue.policy import Decision, DecisionKind as K
 from voice_secretary.dialogue.state import DialogueState
-from voice_secretary.dialogue.templates import STATUS_LABELS, WELCOME, euros
+from voice_secretary.dialogue.templates import CONTACT_QUESTION, GREETING, STATUS_LABELS, WELCOME, euros
 from voice_secretary.nlu.base import Intent as I, NLUResult, SlotType as S
 from voice_secretary.opening_hours import ADVISORS, ASSISTANT, advisors_now
 from voice_secretary.orders.actions import ActionType, OrderAction
@@ -110,7 +110,8 @@ class Composer:
 
     # ------------------------------------------------------------------ point d'entrée
     def welcome(self) -> Reply:
-        return Reply(WELCOME, "else")
+        """Accueil de Filindra : la question finale attend la réponse de la personne appelée."""
+        return Reply(GREETING, "contact")
 
     def compose(self, d: Decision, text: str, state: DialogueState, memory: Memory, order: Order | None,
                 focus: str | None = None, offer: NLUResult | None = None, abandoned: OrderAction | None = None) -> Reply:
@@ -131,7 +132,9 @@ class Composer:
             customer = self.store.get_customer(state.verified_customer_id)
             prefix.append(f"Merci {customer.first_name}, votre identité est vérifiée.")
         if abandoned is not None and d.kind is not K.ACTION_ABANDONED:
-            if d.kind is K.CONFIRMATION_REQUIRED:
+            if d.kind is K.CONFIRMATION_REQUIRED and state.pending_action and state.pending_action.action == abandoned:
+                prefix.append("C'est bien noté.")                   # même demande, redite : rien n'est remplacé
+            elif d.kind is K.CONFIRMATION_REQUIRED:
                 prefix.append("D'accord, je remplace la demande précédente.")
             elif d.kind is K.GOODBYE:
                 prefix.append(f"Je n'ai pas effectué {action_noun(abandoned)}.")
@@ -178,7 +181,9 @@ class Composer:
                     f"J'ai noté « {partial.get(S.NOUVELLE_VALEUR, '')} », mais il manque une partie de l'adresse. "
                     "Pouvez-vous me donner le code postal et la ville ?")
         if "champ" in fields:
-            return "Que voulez-vous modifier : l'adresse, le créneau de livraison ou la quantité ?"
+            names = {"adresse": "l'adresse", "creneau": "le créneau de livraison", "quantite": "la quantité"}
+            possible = [names[c] for c in need.get("champs_possibles") or names]       # seulement ce que le statut permet
+            return f"Que voulez-vous modifier : {join(possible, 'ou')} ?"
         champ = fold(partial.get(S.CHAMP, ""))
         return {"adresse": "Quelle est la nouvelle adresse, avec le code postal et la ville ?",
                 "creneau": "Quel créneau préférez-vous : le matin, l'après-midi ou la soirée ?",
@@ -203,6 +208,8 @@ class Composer:
         """Ce qui était en cours avant la question du client, sinon une ouverture."""
         if state.pending_action is not None:
             return Reply(self.confirm_question(state.pending_action.action), "confirm")
+        if memory.contact is None and state.deferred_request is None and not state.is_verified and not state.identity_slots:
+            return Reply(CONTACT_QUESTION, "contact")
         if not state.is_verified and not state.is_locked and len(state.identity_slots) == len(IDENTITY):
             return self._identity_check(state) if state.identity_review is not None else self._which_field()
         if state.deferred_request is not None and not state.is_verified and not state.is_locked:
@@ -436,6 +443,7 @@ class Composer:
             "champ_non_modifiable": "Je peux seulement modifier l'adresse, le créneau de livraison ou la quantité.",
             "valeur_identique": "C'est déjà ce qui est enregistré, il n'y a rien à changer.",
             "identite_non_valide": "Votre identité n'est plus valide, je ne peux pas effectuer cette action.",
+            "commande_modifiee": f"La commande {n} vient d'être modifiée par ailleurs : je n'ai rien changé.",
         }.get(reason, "Je ne peux pas effectuer cette action.")
         if data.get("alternative") in ("retour", "retour_30_jours"):
             text += " " + self._fact("retours")
@@ -465,6 +473,23 @@ class Composer:
         if reason == "intention_incertaine" and offer is not None:
             return Reply(self._pick(memory, "offre", f"Je veux être sûre de bien comprendre. Souhaitez-vous {request_verb(offer)} ?",
                                     f"Vous souhaitez {request_verb(offer)}, c'est bien cela ?"), "offer", offer=offer)
+        if reason == "changement_intention" and offer is not None:
+            before = request_verb(NLUResult(I(data["avant"]), {}))
+            return Reply(f"Vous m'avez demandé d'{before} ; souhaitez-vous plutôt {request_verb(offer)} ?"
+                         if before[0] in "aeiou" else f"Vous m'avez demandé de {before} ; souhaitez-vous plutôt {request_verb(offer)} ?",
+                         "offer", offer=offer)
+        if reason == "contact_autre_personne":
+            return Reply("Je comprends. Je ne peux donner aucune information sur cette commande qu'à la personne qui l'a "
+                         "passée. Pouvez-vous lui passer le téléphone ?", "contact")
+        if reason == "contact_indisponible":
+            return Reply("Je comprends. Je ne peux pas programmer de rappel. La personne qui a passé la commande peut nous "
+                         f"recontacter quand elle le souhaite : {ASSISTANT[0].lower() + ASSISTANT[1:]} {ADVISORS} "
+                         "Merci et bonne journée !", "else")
+        if reason == "contact_a_preciser":
+            return Reply(f"Pour continuer, j'ai besoin d'une réponse claire. {CONTACT_QUESTION} Répondez par oui ou par non.",
+                         "contact")
+        if reason == "demande_gardee":
+            return self._then(f"D'accord, je garde votre demande : {request_verb(NLUResult(I(data['intention']), {}))}.", state, memory)
         if reason == "question_non_entendue":
             return self._then("Vous avez répondu avant la fin de ma question, je la repose.", state, memory)
         if reason == "remerciement":
@@ -555,7 +580,7 @@ class Composer:
                               "son créneau ou ses quantités. Je réponds aussi aux questions sur la livraison, les retours, "
                               "le paiement et la garantie.", state, memory)
         if topic == "identite":
-            return self._then("Je suis l'assistante vocale de la boutique, un programme et non une personne. "
+            return self._then("Je suis Filindra, l'assistante vocale de la boutique, un programme et non une personne. "
                               + ASSISTANT, state, memory)
         if topic == "disponibilite":
             return self._then(f"{ASSISTANT} Je peux vous aider dès maintenant. {ADVISORS}", state, memory)

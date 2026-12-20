@@ -24,10 +24,10 @@ from typing import Any
 
 from voice_secretary.dialogue.state import MAX_VERIFICATION_FAILURES, DialogueState, PendingAction
 from voice_secretary.nlu.base import Intent, NLUResult, SlotType
-from voice_secretary.orders.actions import REQUIRED_CHECKS, ActionType, Approval, OrderAction
+from voice_secretary.orders.actions import REQUIRED_CHECKS, ActionType, Approval, ConcurrentChangeError, OrderAction
 from voice_secretary.orders.faq import FAQ
 from voice_secretary.orders.models import DELIVERY_SLOTS, MAX_QUANTITY, MIN_QUANTITY, Order
-from voice_secretary.orders.rules import check_transition
+from voice_secretary.orders.rules import MODIFICATIONS, available_actions, check_transition
 from voice_secretary.orders.store import OrderStore
 from voice_secretary.text.normalize import fold
 
@@ -66,6 +66,8 @@ _ORDER_INTENTS = {
     Intent.STATUT_COMMANDE, Intent.CONFIRMER_COMMANDE, Intent.ANNULER_COMMANDE, Intent.MODIFIER_COMMANDE,
 }
 _IDENTITY_SLOTS = (SlotType.NUMERO_COMMANDE, SlotType.NOM, SlotType.CODE_POSTAL)
+
+_FIELD_NAMES = {ActionType.MODIFY_ADDRESS: "adresse", ActionType.MODIFY_SLOT: "creneau", ActionType.MODIFY_QUANTITY: "quantite"}
 
 _FIELD_ALIASES: dict[str, ActionType] = {
     "adresse": ActionType.MODIFY_ADDRESS,
@@ -367,7 +369,18 @@ class SecurityPolicy:
         elif intent is Intent.ANNULER_COMMANDE:
             action = OrderAction(order.order_id, ActionType.CANCEL)
         else:
+            # Contrôle 3 d'abord : sur une commande annulée, expédiée ou livrée, aucun détail n'est demandé
+            possible = [a for a in MODIFICATIONS if a in available_actions(order.status)]
+            wanted = _FIELD_ALIASES.get(fold(slots.get(SlotType.CHAMP, "")))
+            if not possible or (wanted is not None and wanted not in possible):
+                rule = check_transition(order.status, wanted or ActionType.MODIFY_ADDRESS)
+                return Decision(DecisionKind.REFUSED, {
+                    "raison": rule.reason, "alternative": rule.alternative,
+                    "order_id": order.order_id, "statut": order.status.value,
+                })
             built = self._build_modification(order, slots)
+            if isinstance(built, Decision) and built.kind is DecisionKind.NEED_INFO and "champ" in built.data.get("manquants", ()):
+                built.data["champs_possibles"] = [_FIELD_NAMES[a] for a in possible]
             if isinstance(built, Decision):
                 return built
             action = built
@@ -472,7 +485,14 @@ class SecurityPolicy:
             model_name=model_name,
         )
         before = order.to_public_dict()
-        after = self.store.apply(pending.action, approval)
+        try:
+            after = self.store.apply(pending.action, approval)
+        except ConcurrentChangeError:
+            # Un autre appel a modifié la commande entre-temps : on relit l'état réel et on le dit, sans rien écrire.
+            now = self.store.get_order(order.order_id)
+            rule = check_transition(now.status, pending.action.action_type)
+            return Decision(DecisionKind.REFUSED, {"raison": rule.reason or "commande_modifiee", "alternative": rule.alternative,
+                                                   "order_id": order.order_id})
         return Decision(DecisionKind.EXECUTED, {
             "action": pending.action.action_type.value,
             "order_id": order.order_id,

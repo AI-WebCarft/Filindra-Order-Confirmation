@@ -15,6 +15,12 @@ WELCOME = ("Bonjour, je suis votre assistante virtuelle, disponible 24 heures su
            "Si votre demande nécessite un conseiller humain, notre équipe est disponible du lundi au samedi, "
            "de 9 heures à 19 heures. Que puis-je faire pour vous ?")
 
+#: Accueil de Filindra (appel de confirmation de commande), mot pour mot ; affiché et prononcé à l'identique.
+CONTACT_QUESTION = "Est-ce que je suis bien en communication avec la personne ayant passé cette commande ?"
+GREETING = ("Bonjour !!!\nJ’espère que vous allez bien !\nJe suis Filindra, l’agente chargée de la confirmation des commandes.\n"
+            "Je vous contacte aujourd’hui au sujet d’une commande que vous avez récemment passée sur notre boutique.\n"
+            + CONTACT_QUESTION)
+
 STATUS_LABELS = {
     "en_attente": "en attente de confirmation",
     "confirmee": "confirmée",

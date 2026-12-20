@@ -158,8 +158,9 @@ def test_advisor_hours(when, is_open, next_day):
 def test_assistant_works_at_any_hour(tmp_path, scratch):  # noqa: F811
     c = Call(tmp_path, scratch)
     c.conv.composer.clock = lambda: dt.datetime(2026, 12, 20, 3, 0)              # dimanche, 3 h du matin
-    assert "24 heures sur 24" in c.conv.memory.last_reply and "9 heures à 19 heures" in c.conv.memory.last_reply
-    assert "24 heures sur 24" in c.say("quels sont vos horaires ?").reply
+    assert c.conv.memory.last_reply.startswith("Bonjour !!!") and "Filindra" in c.conv.memory.last_reply   # accueil demandé
+    hours = c.say("quels sont vos horaires ?").reply
+    assert "24 heures sur 24" in hours and "9 heures à 19 heures" in hours
     c.identify()
     c.say("je veux annuler la commande 1042")
     c.say("oui")

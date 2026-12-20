@@ -7,7 +7,7 @@ import re
 import time
 from collections import OrderedDict
 from dataclasses import dataclass
-from typing import Any, Iterable, Iterator
+from typing import Any, Callable, Iterable, Iterator
 
 import numpy as np
 
@@ -130,10 +130,13 @@ class Speaker:
         return all((model, s) in self._clips for s in sentences(text))
 
     def say(self, text: str, model: str, private: frozenset[str], warnings: list[str],
-            stats: dict[str, Any]) -> Iterator[Clip]:
-        """Envoie chaque phrase dès qu'elle est prête. Lève l'erreur du modèle : le texte, lui, est déjà affiché."""
+            stats: dict[str, Any], stop: Callable[[], bool] | None = None) -> Iterator[Clip]:
+        """Envoie chaque phrase dès qu'elle est prête. Lève l'erreur du modèle : le texte, lui, est déjà affiché.
+        `stop` : la personne a interrompu ; aucune phrase suivante n'est calculée."""
         t0, stats["sentences"], stats["reused"], stats["audio_s"] = time.perf_counter(), 0, 0, 0.0
         for sentence in sentences(text):
+            if stop is not None and stop():
+                return
             clip = self._clips.get((model, sentence))
             if clip is not None:
                 self._clips.move_to_end((model, sentence))

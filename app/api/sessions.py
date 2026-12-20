@@ -101,6 +101,13 @@ async def audio(call_id: str, request: Request, heard: bool = False):
     return stream(calls.audio(call, bytes(data), heard))
 
 
+@router.post("/{call_id}/cancel")
+async def cancel(call_id: str, request: Request):
+    """La personne parle pendant la voix de l'agente : la suite de la réponse n'est plus synthétisée."""
+    calls = calls_of(request)
+    return {"was_speaking": calls.cancel(calls.get(call_id))}
+
+
 @router.get("/{call_id}/audio/{number}")
 async def reply_audio(call_id: str, number: int, request: Request):
     _, data = calls_of(request).get(call_id).clips.get(number, (0, None))

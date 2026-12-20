@@ -26,9 +26,9 @@ export const Sound = (() => {
 
 /* Micro : le son n'est gardé, en mémoire, que pendant l'écoute, et oublié dès qu'il est envoyé au serveur local. */
 export function createMic() {
-  let stream, node, source, detector, level = 0, listening = false, muted = false, from = 0;
+  let stream, node, source, detector, level = 0, listening = false, muted = false, from = 0, echo = null, coupling = 0;
   const mic = {
-    onStart() {}, onNoise() {}, onUtterance() {}, onLost() {},
+    onStart() {}, onSpeech() {}, onNoise() {}, onUtterance() {}, onLost() {},
     async open() {
       if (!navigator.mediaDevices?.getUserMedia) throw new Error("mic");
       const c = context(), got = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
@@ -51,18 +51,32 @@ export function createMic() {
     get level() { return Math.min(1, level * 5); },                              // 0 à 1, pour l'orbe
     get muted() { return muted; },
     set muted(v) { muted = v; level = 0; stream?.getAudioTracks().forEach((x) => { x.enabled = !v; }); detector?.reset(); },
-    /* `patience` : silence qui termine la phrase ; `delay` : laisse s'éteindre la fin de la voix de l'assistante */
-    listen(patience, delay = 250) { if (detector) { detector.reset(); detector.patience = patience; } from = performance.now() + delay; listening = true; },
-    pause() { listening = false; detector?.reset(); },
+    /* `patience` : silence qui termine la phrase ; `delay` : laisse s'éteindre la fin de la voix de l'assistante ;
+       `voice` : niveau de la voix de l'assistante en cours de lecture (écoute PENDANT qu'elle parle, pour l'interrompre) */
+    listen(patience, delay = 250, voice = null) {
+      if (detector) { detector.reset(); detector.patience = patience; }
+      from = performance.now() + delay; listening = true; echo = voice; coupling = 0;
+    },
+    pause() { listening = false; echo = null; detector?.reset(); },
   };
   function heard(block) {
     if (muted) return;
     level = level * .6 + rms(block) * .4;
     if (!listening || performance.now() < from) return;
-    const result = detector.push(block);
+    const result = detector.push(block, gate(rms(block)));
     if (result === "start") mic.onStart();
+    else if (result === "speech") mic.onSpeech();
     else if (result === "noise") mic.onNoise();
     else if (result instanceof Float32Array) { listening = false; mic.onUtterance(wav(result, ctx.sampleRate)); }
+  }
+  /* Porte anti-écho : ce que le micro reçoit de la voix de l'assistante (rapport appris pendant la lecture, quand personne
+     ne parle) ne déclenche jamais une interruption. L'annulation d'écho du navigateur fait l'essentiel ; ceci couvre le
+     reste. Avec un casque, le rapport reste proche de zéro et la moindre parole compte. */
+  function gate(heard) {
+    if (!echo) return 0;
+    const played = echo();
+    if (played > .005 && !detector.speaking) coupling = Math.max(coupling * .97, Math.min(2, heard / played));
+    return played > .005 ? coupling * played * 2.5 : 0;
   }
   return mic;
 }
@@ -83,6 +97,8 @@ export function createPlayer() {
       });
     },
     stop() { if (node) { node.cut = true; node.stop(); } },
-    get level() { if (!node) return 0; analyser.getFloatTimeDomainData(data); return Math.min(1, rms(data) * 5); },
+    get level() { return Math.min(1, this.rms * 5); },
+    /* niveau efficace réellement envoyé aux haut-parleurs (porte anti-écho du micro) */
+    get rms() { if (!node) return 0; analyser.getFloatTimeDomainData(data); return rms(data); },
   };
 }

@@ -60,6 +60,8 @@ class Call:
     clips: OrderedDict[int, tuple[int, bytes]] = field(default_factory=OrderedDict)   # n° de phrase → (réponse, WAV)
     clip_count: int = 0
     reply_count: int = 0
+    #: la personne a parlé pendant la voix : la synthèse s'arrête à la fin de la phrase en cours (la décision, elle, reste)
+    hush: threading.Event = field(default_factory=threading.Event)
 
     @property
     def id(self) -> str:
@@ -191,11 +193,18 @@ class CallManager:
             if call.closing:
                 raise ApiError(404, "session", "Cet appel est terminé ou inconnu.")
             call.busy = True
+            call.hush.clear()                                # une interruption ne vaut que pour la réponse en cours
         try:
             self._reserve()
         except ApiError:
             call.busy = False
             raise
+
+    def cancel(self, call: Call) -> bool:
+        """Interruption par la voix : plus aucune phrase n'est synthétisée pour cette réponse. Rien n'est annulé côté
+        commande : une action déjà exécutée le reste. Renvoie True si une réponse était en cours."""
+        call.hush.set()                                      # journalisé par le tour lui-même (tts_result, interrupted)
+        return call.busy
 
     def text(self, call: Call, text: str, heard: bool = True) -> AsyncIterator[str]:
         """Saisie au clavier : tests et secours ; même conversation que la voix."""
@@ -298,14 +307,16 @@ class CallManager:
         call.reply_count += 1
         t0 = time.perf_counter()
         try:
-            for clip in self.speaker.say(text, model, private, warnings, stats):
+            for clip in self.speaker.say(text, model, private, warnings, stats, stop=call.hush.is_set):
+                if call.hush.is_set():                       # interrompue pendant la synthèse : phrase jamais envoyée
+                    break
                 call.clip_count += 1
                 call.clips[call.clip_count] = (call.reply_count, wav_bytes(clip.sr, clip.audio))
                 urls.append(f"/api/sessions/{call.id}/audio/{call.clip_count}")
                 emit({"type": "audio", "url": urls[-1], "text": clip.text, "seconds": round(clip.audio.size / clip.sr, 2)})
             session.logger.log("tts_result", turn=session.state.turn_index, model=model, latency_s=time.perf_counter() - t0,
                                audio_duration_s=stats["audio_s"], first_audio_s=stats.get("first_audio_s"),
-                               sentences=stats["sentences"], reused=stats["reused"])
+                               sentences=stats["sentences"], reused=stats["reused"], interrupted=call.hush.is_set())
         except Exception as exc:                  # le texte reste affiché, l'appel continue
             session.logger.log("error", turn=session.state.turn_index, stage="tts", model=model, message=str(exc))
             warnings.append(f"Synthèse vocale indisponible : {exc}")

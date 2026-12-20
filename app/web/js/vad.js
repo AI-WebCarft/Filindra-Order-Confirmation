@@ -6,22 +6,24 @@ const BEFORE_MS = 400;      // son gardé avant le début détecté : la premiè
 const AFTER_MS = 250;
 const FLOOR_MS = 3000;      // le bruit de fond est le volume le plus bas des 3 dernières secondes
 const MAX_MS = 28000;       // limite du serveur : 30 s
+const SPEECH_MS = 350;      // parole pendant la voix de l'assistante : plus qu'un « hm » ou une toux avant de l'interrompre
 const FACTOR = 3, LOWEST = .006, HIGHEST = .04;
 
 export const rms = (x) => { let s = 0; for (const v of x) s += v * v; return Math.sqrt(s / (x.length || 1)); };
 
 export function createDetector(rate, patience = 900) {
-  let recent = [], floor = LOWEST / FACTOR, before = [], parts = null, hot = 0, voiced = 0, quiet = 0, total = 0, level0 = 0;
+  let recent = [], floor = LOWEST / FACTOR, before = [], parts = null, hot = 0, voiced = 0, quiet = 0, total = 0, level0 = 0, told = false;
   const join = (list) => { const out = new Float32Array(list.reduce((n, x) => n + x.length, 0)); let at = 0; for (const x of list) { out.set(x, at); at += x.length; } return out; };
   const threshold = () => Math.min(HIGHEST, Math.max(LOWEST, floor * FACTOR));
-  function reset() { before = []; parts = null; hot = voiced = quiet = total = 0; }
+  function reset() { before = []; parts = null; hot = voiced = quiet = total = 0; told = false; }
   return {
     reset,
     set patience(ms) { patience = ms; },
     get speaking() { return !!parts; },
     get threshold() { return threshold(); },
-    /* bloc de son → null, "start", "noise" (bruit trop court, oublié) ou la phrase complète (Float32Array) */
-    push(block) {
+    /* bloc de son → null, "start", "speech" (parole franche : plus de 350 ms), "noise" (bruit trop court, oublié) ou la
+       phrase complète (Float32Array). `gate` : niveau minimal en plus du bruit de fond (écho de la voix de l'assistante). */
+    push(block, gate = 0) {
       const ms = block.length / rate * 1000, volume = rms(block);
       recent.push([volume, ms]); let kept = 0;
       for (let i = recent.length - 1; i >= 0; i--) { kept += recent[i][1]; if (kept > FLOOR_MS) { recent = recent.slice(i + 1); break; } }
@@ -29,13 +31,14 @@ export function createDetector(rate, patience = 900) {
       if (!parts) {
         before.push(block);
         while (before.length > 1 && (before.length - 1) * ms > BEFORE_MS) before.shift();
-        hot = volume > threshold() ? hot + ms : Math.max(0, hot - ms);
+        hot = volume > Math.max(threshold(), gate) ? hot + ms : Math.max(0, hot - ms);
         if (hot < START_MS) return null;
-        parts = before; before = []; voiced = hot; quiet = 0; total = parts.length * ms; level0 = threshold();
+        parts = before; before = []; voiced = hot; quiet = 0; total = parts.length * ms; level0 = Math.max(threshold(), gate);
         return "start";
       }
       parts.push(block); total += ms;
-      if (volume > Math.min(level0, threshold()) * .6) { voiced += ms; quiet = 0; } else quiet += ms;
+      if (volume > Math.max(Math.min(level0, threshold()) * .6, gate)) { voiced += ms; quiet = 0; } else quiet += ms;
+      if (!told && voiced >= SPEECH_MS) { told = true; return "speech"; }
       if (quiet < patience && total < MAX_MS) return null;
       const enough = voiced >= VOICED_MS, drop = Math.max(0, Math.floor((quiet - AFTER_MS) / ms));
       const said = join(drop ? parts.slice(0, -drop) : parts);

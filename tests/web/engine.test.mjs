@@ -10,7 +10,8 @@ const CARD = { request: null, order: null, status: null, delivery: null, client:
 
 function setup({ clip = 40, silence } = {}) {
   const log = [], calls = [], answers = [], errors = [], server = { history: 1, view: null, busy: false };
-  const mic = { ready: true, listening: false, listens: [], muted: false, level: 0, async open() {}, close() {}, pause() { mic.listening = false; }, listen(p) { mic.listening = true; mic.listens.push(p); } };
+  const mic = { ready: true, listening: false, listens: [], gated: [], muted: false, level: 0, async open() {}, close() {}, pause() { mic.listening = false; mic.gate = null; },
+    listen(p, d, voice) { mic.listening = true; mic.gate = voice; (voice ? mic.gated : mic.listens).push(p); } };
   let stop = null;
   const player = { level: 0, played: [], async load(b) { return { duration: clip / 1000, b }; },
     play(b) { player.played.push(b); return new Promise((r) => { const t = setTimeout(() => r(true), clip); stop = () => { clearTimeout(t); r(false); }; }); }, stop() { stop?.(); } };
@@ -20,6 +21,7 @@ function setup({ clip = 40, silence } = {}) {
     calls.push([init.method ?? "GET", path, init.body]);
     if (path.startsWith("/wav")) return new Response(new ArrayBuffer(8));
     if (init.method === "DELETE") return new Response(null, { status: 204 });
+    if (path.endsWith("/cancel")) return Response.json({ was_speaking: true });
     if (!init.method) return Response.json({ busy: server.busy, view: server.view });
     if (init.method === "PUT") return Response.json({});
     const a = answers.shift();
@@ -41,14 +43,15 @@ function setup({ clip = 40, silence } = {}) {
   const line = (who) => ({ id, delta, interrupted }) => { let m = said[who].find((x) => x.id === id); if (!m) said[who].push(m = { id, text: "", entities: [] }); if (delta) { m.text += `${m.text ? " " : ""}${delta.pre}${delta.text}${delta.tail}`; if (delta.entity) m.entities.push(`${delta.entity}:${delta.text}`); } if (interrupted) m.cut = true; };
   engine.on.onUserSpeech = line("client"); engine.on.onAssistantReply = line("agent");
   const fields = []; engine.on.onFieldUpdate = (f) => fields.push(f); engine.on.onError = (e) => errors.push(e.code);
-  return { engine, mic, player, log, calls, answers, reply, said, errors, fields, server, posts: () => calls.filter(([m]) => m === "POST") };
+  return { engine, mic, player, log, calls, answers, reply, said, errors, fields, server, posts: () => calls.filter(([m, p]) => m === "POST" && !p.endsWith("/cancel")) };
 }
 const started = async (s) => { s.server.history = -1; s.answers.push(s.reply("Bonjour. Que puis-je faire ?")); s.engine.start({ voice: true, model: "scratch" }); await until(() => s.log.at(-1) === "listening", "écoute"); };
 
-test("accueil parlé, puis écoute ; jamais d'écoute pendant la voix", async () => {
+test("accueil parlé, puis écoute ; pendant la voix, le micro n'écoute que derrière la porte anti-écho", async () => {
   const s = setup();
-  s.engine.on.onStateChange = ((f) => (e) => { if (e.state === "speaking") assert.equal(s.mic.listening, false); f(e); })(s.engine.on.onStateChange);
+  s.engine.on.onStateChange = ((f) => (e) => { if (e.state === "speaking") assert.ok(!s.mic.listening || s.mic.gate); f(e); })(s.engine.on.onStateChange);
   await started(s);
+  assert.equal(s.mic.gated.length, 1); assert.ok(!s.mic.gate, "après la voix : écoute normale");
   assert.equal(s.player.played.length, 2); assert.equal(s.said.agent[0].text, "Bonjour. Que puis-je faire ?"); assert.ok(s.mic.listening);
   assert.deepEqual(JSON.parse(s.posts()[0][2]), { voice: true, model: "scratch" });
 });
@@ -180,4 +183,36 @@ test("carte : chaque champ est animé seul, et seulement quand sa valeur change"
   assert.deepEqual(await next({ request: { action: "annuler", status: "confirm" } }), []);
   assert.deepEqual(await next({ status: "annulee" }), ["status"]);
   assert.deepEqual(await next({ client: null }), []);                                // champ vidé : rien à montrer
+});
+
+test("barge-in : une vraie parole pendant la voix la coupe, annule la suite sur le serveur, et la phrase part ensuite", async () => {
+  const s = setup({ clip: 300 }); await started(s);
+  s.answers.push(s.reply("Confirmez-vous l'annulation de la commande 1042 ? Répondez par oui ou par non.", { wait: 100 }), s.reply("D'accord."));
+  s.engine.sendText("je veux annuler"); await until(() => s.log.at(-1) === "speaking" && s.mic.gate, "voix et écoute");
+  const played = s.player.played.length;
+  s.mic.onSpeech();
+  assert.equal(s.log.at(-1), "interrupted");
+  assert.ok(s.calls.some(([m, p]) => m === "POST" && p === "/api/sessions/s1/cancel"), "suite de la réponse annulée sur le serveur");
+  assert.ok(s.said.agent.at(-1).cut, "réponse marquée interrompue");
+  s.mic.onUtterance(new ArrayBuffer(4));
+  await until(() => s.posts().some(([, p]) => p.startsWith("/api/sessions/s1/audio")), "phrase envoyée");
+  assert.match(s.posts().find(([, p]) => p.startsWith("/api/sessions/s1/audio"))[1], /heard=false/, "la question n'a pas été entendue : un oui ne confirme rien");
+  await until(() => s.log.at(-1) === "listening", "réponse suivante");
+  assert.ok(!s.said.agent.some((m) => m.cut && m.text.includes("Répondez par oui")), "l'ancienne réponse ne reprend jamais");
+  assert.ok(s.player.played.length <= played + 1, "aucune phrase de l'ancienne réponse n'est rejouée");
+});
+test("pendant la voix, un son court (écho, toux) n'interrompt rien et n'est jamais envoyé", async () => {
+  const s = setup({ clip: 200 }); await started(s);
+  s.answers.push(s.reply("Une phrase assez longue pour parler un moment."));
+  s.engine.sendText("bonjour"); await until(() => s.log.at(-1) === "speaking" && s.mic.gate, "voix");
+  const before = s.posts().length;
+  s.mic.onUtterance(new ArrayBuffer(4));
+  assert.equal(s.posts().length, before); assert.equal(s.log.at(-1), "speaking");
+  await until(() => s.log.at(-1) === "listening", "fin normale");
+});
+test("micro coupé ou clavier ouvert : pas d'écoute pendant la voix", async () => {
+  const s = setup({ clip: 60 }); await started(s);
+  s.engine.muteMic(true); s.answers.push(s.reply("Bien noté."));
+  s.engine.sendText("bonjour"); await until(() => s.log.at(-1) === "listening" && s.posts().length === 2, "fin");
+  assert.equal(s.mic.gated.length, 1, "seulement pendant l'accueil, micro encore ouvert");
 });

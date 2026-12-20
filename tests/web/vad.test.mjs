@@ -14,8 +14,8 @@ function run(parts, patience) {
   return out;
 }
 test("une phrase est rendue entière, début compris", () => {
-  const [start, said, ...rest] = run([[1500, .001], [1200, .08], [1500, .001]]);
-  assert.equal(start, "start"); assert.equal(rest.length, 0);
+  const [start, speech, said, ...rest] = run([[1500, .001], [1200, .08], [1500, .001]]);
+  assert.equal(start, "start"); assert.equal(speech, "speech", "parole franche signalée"); assert.equal(rest.length, 0);
   assert.ok(said.ms > 1200 + 250 && said.ms < 1200 + 800, `${said.ms}`);
   assert.ok(said.at - 2700 > 850 && said.at - 2700 < 1050, "fin détectée après environ 0,9 s de silence");
 });
@@ -36,6 +36,13 @@ test("une pause entre deux chiffres ne coupe pas la dictée", () => {
 test("jamais plus que la limite du serveur", () => {
   const long = run([[500, .001], [40000, .03]]).filter((e) => e.ms);
   assert.ok(long.length >= 1 && long.every((e) => e.ms <= 28100));
+});
+test("pendant la voix de l'assistante : son écho reste sous la porte, une vraie parole la dépasse", () => {
+  const d = createDetector(RATE), block = (level) => Float32Array.from({ length: 1024 }, (_, i) => (i % 2 ? 1 : -1) * level);
+  const events = (level, gate, n = 40) => { d.reset(); const out = []; for (let i = 0; i < n; i++) { const e = d.push(block(level), gate); if (e && !(e instanceof Float32Array)) out.push(e); } return out; };
+  assert.deepEqual(events(.03, .05), [], "écho à 0,03 sous une porte à 0,05 : rien");
+  assert.deepEqual(events(.12, .05).slice(0, 2), ["start", "speech"], "parole à 0,12 : interruption");
+  assert.deepEqual(events(.12, .05, 5), ["start"], "moins de 350 ms : pas encore une interruption");
 });
 test("WAV lisible", () => {
   const v = new DataView(wav(Float32Array.from([0, 1, -1, 2]), RATE));

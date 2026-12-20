@@ -44,7 +44,24 @@ export function createEngine({ mic, player, request = (...a) => fetch(...a), sil
   }
   mic.onStart = () => clearTimeout(quiet);
   mic.onNoise = () => { if (phase === "listening") waitForSpeech(); };
-  mic.onUtterance = (data) => ask({ path: `audio?heard=${presented}`, type: "audio/wav", body: data });
+  /* Pendant la voix, seule une parole franche compte : elle coupe la voix et la suite de la réponse (barge-in). */
+  mic.onSpeech = () => { if (voiceHeard()) bargeIn(); };
+  mic.onUtterance = (data) => {
+    if (voiceHeard()) return;                    // son court pendant la voix (écho, « hm ») : jamais envoyé
+    ask({ path: `audio?heard=${presented}`, type: "audio/wav", body: data });
+  };
+  const voiceHeard = () => !!speech?.hearing && !speech.cut;
+  /* le micro écoute pendant que l'assistante parle, derrière la porte anti-écho */
+  function hearDuring(me) {
+    if (me.hearing || manual || !mic.ready || mic.muted || last?.bye) return;
+    me.hearing = true;
+    mic.listen(PATIENCE, 150, () => player.rms ?? 0);
+  }
+  function hush() { if (session) request(`/api/sessions/${session}/cancel`, { method: "POST" }).catch(() => {}); }
+  function bargeIn() {
+    const me = speech; me.stop(); me.hearing = false; set("interrupted"); hush();
+    /* le micro continue la même phrase : elle partira à la fin, comme d'habitude */
+  }
   mic.onLost = () => { if (session) on.onError({ code: "mic" }); };
 
   /* ---------- texte affiché */
@@ -93,7 +110,7 @@ export function createEngine({ mic, player, request = (...a) => fetch(...a), sil
         try { buffer = me.cut ? null : await sound; } catch { me.silent = true; }
         if (id !== run || me.cut) return;
         if (buffer) {
-          set("speaking");
+          set("speaking"); hearDuring(me);
           const size = rest.reduce((n, w) => n + w.text.length + 2, 0); let at = 0;
           for (const w of [...rest]) { me.timers.push(setTimeout(() => show([rest.shift()]), at / size * buffer.duration * 1000)); at += w.text.length + 2; }
           await player.play(buffer);
@@ -168,7 +185,7 @@ export function createEngine({ mic, player, request = (...a) => fetch(...a), sil
       if (bye) { set("ended", { outcome: OUTCOMES[view.card.executed.at(-1)] ?? "none", order: view.card.order }); return; }
       if (view.reply && !view.audio_urls.length) on.onError({ code: "voice" });
       if (me.cut) return;                                      // déjà en écoute
-      presented = true; listen();
+      me.hearing = false; presented = true; listen();
       if (view.help) on.onHelp(view.help);
     } catch (e) {
       if (id !== run) return;
@@ -229,13 +246,13 @@ export function createEngine({ mic, player, request = (...a) => fetch(...a), sil
     /* arrête seulement la voix : une action déjà exécutée le reste */
     interrupt() {
       if (phase !== "speaking" || !speech) return;
-      const id = run, bye = last?.bye; speech.stop(); set("interrupted");
+      const id = run, bye = last?.bye; speech.stop(); speech.hearing = false; set("interrupted"); hush();
       if (!bye) setTimeout(() => { if (id === run && phase === "interrupted") listen(); }, 450);
     },
     sendText(text) {
       const clean = text.trim(), speaking = phase === "speaking" && !last?.bye;
       if (!clean || !(phase === "listening" || phase === "interrupted" || speaking || (phase === "failed" && session))) return false;
-      if (speaking) { speech.stop(); on.onStateChange({ state: "interrupted" }); }
+      if (speaking) { speech.stop(); speech.hearing = false; hush(); on.onStateChange({ state: "interrupted" }); }
       ask({ path: "text", type: "application/json", body: JSON.stringify({ text: clean, heard: presented }), text: clean });
       return true;
     },

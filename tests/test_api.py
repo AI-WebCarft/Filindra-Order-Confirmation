@@ -422,3 +422,32 @@ def test_interface_is_served_safely(api):
 def test_server_listens_on_this_pc_only():
     code = (ROOT / "app" / "server.py").read_text(encoding="utf-8")
     assert 'HOST, PORT = "127.0.0.1", 7860' in code and "0.0.0.0" not in code
+
+
+# ---------------------------------------------------------------------- interruption par la voix (barge-in)
+def test_cancel_stops_the_rest_of_the_reply_but_never_the_decision(api, monkeypatch):
+    """Faux TTS lent : l'annulation arrive pendant la première phrase ; la suite n'est ni calculée ni envoyée."""
+    from tests.test_service import FakeTTS
+
+    spoken = []
+
+    def slow(self, text):
+        spoken.append(text)
+        time.sleep(0.4)
+        return np.zeros(800, dtype=np.float32), 16000
+
+    sid, _ = api.start()
+    monkeypatch.setattr(FakeTTS, "synthesize", slow)
+    out = {}
+    worker = threading.Thread(target=lambda: out.update(r=api.client.post(f"/api/sessions/{sid}/silence")))
+    worker.start()
+    time.sleep(0.2)
+    assert api.client.post(f"/api/sessions/{sid}/cancel").json() == {"was_speaking": True}
+    worker.join(10)
+    events = api.events(out["r"])
+    assert events[-1]["type"] == "done" and len([e for e in events if e["type"] == "audio"]) == 0
+    assert len(spoken) == 1, "la phrase suivante n'est pas calculée"
+    log = [json.loads(line) for line in next(api.service.config.logs_dir.glob(f"*{sid}*.jsonl")).read_text(encoding="utf-8").splitlines()]
+    assert "'interrupted': True" in str([e for e in log if e["event"] == "tts_result"][-1])
+    again = api.events(api.client.post(f"/api/sessions/{sid}/text", json={"text": "oui"}))
+    assert again[-1]["type"] == "done", "l'interruption ne vaut que pour la réponse en cours"

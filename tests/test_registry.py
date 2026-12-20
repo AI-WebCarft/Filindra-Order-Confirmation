@@ -9,7 +9,7 @@ def test_all_planned_models_declared():
     assert names == {
         ("stt", "whisper-base"), ("stt", "stt-scratch"),
         ("nlu", "qwen2.5-0.5b"), ("nlu", "nlu-scratch"),
-        ("tts", "mms-tts-fra"), ("tts", "tts-scratch"),
+        ("tts", "mms-tts-fra"), ("tts", "pocket-tts-estelle"), ("tts", "tts-scratch"),
     }
 
 
@@ -40,7 +40,7 @@ def test_planned_but_not_implemented_model():
 
 
 def test_pretrained_models_implemented():
-    for kind, name in (("stt", "whisper-base"), ("nlu", "qwen2.5-0.5b"), ("tts", "mms-tts-fra")):
+    for kind, name in (("stt", "whisper-base"), ("nlu", "qwen2.5-0.5b"), ("tts", "mms-tts-fra"), ("tts", "pocket-tts-estelle")):
         assert registry.is_available(kind, name)
 
 

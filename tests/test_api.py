@@ -192,7 +192,7 @@ def test_two_configurations_differ_only_by_transcription(make_api, model, stt):
 
     api.service._factory = named
     sid, events = api.start(model=model)
-    assert events[-1]["view"]["selection"] == {"stt": stt, "nlu": "nlu-scratch", "tts": "mms-tts-fra",
+    assert events[-1]["view"]["selection"] == {"stt": stt, "nlu": "nlu-scratch", "tts": "pocket-tts-estelle",
                                                "reply_mode": "templates"}
     assert next(e for e in api.speak(sid, wav()) if e["type"] == "transcript")["model"] == stt
     assert ("stt", stt) in api.service.loaded()

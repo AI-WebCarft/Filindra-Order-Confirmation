@@ -142,7 +142,7 @@ class Speaker:
                 tts, warning = self.service.get_model("tts", model)
                 if warning and warning not in warnings:
                     warnings.append(warning)
-                audio, sr = tts.synthesize(speakable(sentence))
+                audio, sr = tts.synthesize(speakable(sentence, getattr(tts, "reads_punctuation", False)))
                 clip = Clip(sentence, (np.clip(audio, -1, 1) * 32767).astype(np.int16), sr)
                 if not re.search(r"\d", _PUBLIC_NUMBERS.sub("", sentence)) and not private & set(fold(sentence).split()):
                     self._clips[(model, sentence)] = clip

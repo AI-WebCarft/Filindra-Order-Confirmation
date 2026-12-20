@@ -9,7 +9,7 @@ def test_default_config_loads():
     cfg = load_config()
     assert cfg.language == "fr"
     assert cfg.seed == 42
-    assert (cfg.stt_model, cfg.nlu_model, cfg.tts_model) == ("stt-scratch", "nlu-scratch", "mms-tts-fra")
+    assert (cfg.stt_model, cfg.nlu_model, cfg.tts_model) == ("stt-scratch", "nlu-scratch", "pocket-tts-estelle")
     assert cfg.stt_sample_rate == 16000
     assert cfg.logs_dir == PROJECT_ROOT / "logs"
 

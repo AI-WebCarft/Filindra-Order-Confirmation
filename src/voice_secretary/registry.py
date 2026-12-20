@@ -57,6 +57,8 @@ for _spec in (
               "Transformer encodeur : intention + slots (non génératif)", 0.15),
     ModelSpec("mms-tts-fra", "tts", "voice_secretary.tts.mms_tts:MMSTTS", "pretrained", 3,
               "facebook/mms-tts-fra (VITS, CC-BY-NC 4.0)", 0.5),
+    ModelSpec("pocket-tts-estelle", "tts", "voice_secretary.tts.pocket_tts:PocketTTS", "pretrained", 3,
+              "Kyutai Pocket TTS, voix Estelle (CC BY 4.0) – rendu « Proche et nette »", 1.0),
     ModelSpec("tts-scratch", "tts", "voice_secretary.tts.scratch_tts:ScratchTTS", "scratch", 8,
               "VITS réduit entraîné de zéro sur SIWIS (ou repli, §2.8)", 0.5),
 ):

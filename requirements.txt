@@ -21,6 +21,12 @@ psutil==7.2.2
 fastapi==0.165.0
 uvicorn==0.55.0
 
+# Voix de l'agente : Pocket TTS, voix Estelle (20/12/2026). Installer SANS dépendances, pour ne rien mettre à jour :
+#   pip install --no-deps pocket-tts==4.0.1 sentencepiece==0.2.3
+# (« einops », déclaré par pocket-tts, n'est pas importé par le modèle utilisé ; scipy est déjà présent.)
+pocket-tts==4.0.1
+sentencepiece==0.2.3
+
 # Étape 5 – préparation des données (tests sur de vrais fichiers Parquet)
 pyarrow==26.0.1
 

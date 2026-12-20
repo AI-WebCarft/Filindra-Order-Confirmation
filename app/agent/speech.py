@@ -31,8 +31,13 @@ def _acronym(m: re.Match) -> str:
     return _ROMAN.get(m[0]) or " ".join(_LETTERS[c] for c in m[0].lower())
 
 
-def speakable(text: str) -> str:
-    """Phrase en minuscules, sans chiffre ni symbole, avec la même information que le texte affiché."""
+def speakable(text: str, punctuation: bool = False) -> str:
+    """Phrase en minuscules, sans chiffre ni symbole, avec la même information que le texte affiché.
+
+    `punctuation` : modèle qui lit la ponctuation et les majuscules (Pocket TTS, voix Estelle) ; elles sont gardées pour
+    l'intonation et les pauses. Les chiffres sont écrits en lettres dans les deux cas : mêmes mots que le texte affiché."""
+    if punctuation:
+        return _with_punctuation(text)
     t = re.sub(r"[’`]", "'", text)
     t = re.sub(r"\b(\d+)(?:[.,](\d{2}))? ?(?:€|euros?\b)", _money, t)
     t = re.sub(r"\bMohammed V\b", "Mohammed cinq", t)
@@ -57,3 +62,20 @@ def sentences(text: str) -> list[str]:
         else:
             out.append(s)
     return [s for s in out if speakable(s)]
+
+
+def _with_punctuation(text: str) -> str:
+    t = re.sub(r"[’`]", "'", text).replace("\n", " ")
+    t = re.sub(r"\b(\d+)(?:[.,](\d{2}))? ?(?:€|euros?\b)", _money, t)
+    t = re.sub(r"\bMohammed V\b", "Mohammed cinq", t)
+    t = re.sub(r"\b(?!(?:II|III|IV|VI|VII|VIII|IX|XIV|XV|XVI)\b)[A-Z]{2,5}\b", _acronym, t)
+    t = re.sub(r"(?<=\w)-([A-Z])\b", lambda m: " " + _LETTERS[m[1].lower()], t)
+    t = t.replace("×", " fois ")
+    for word, sound in _SOUNDS.items():
+        t = re.sub(rf"(?i)\b{word}\b", sound, t)
+    t = re.sub(r"\b1 (?=exemplaire|article|essai|jour)", "un ", t)
+    t = spell_out(t)
+    t = re.sub(r"([!?.])\1+", r"\1", t)                     # « Bonjour !!! » : une seule exclamation, dite une fois
+    t = re.sub(r"[«»()\"/]+", " ", t)
+    t = re.sub(r"\s+([,.;:!?…])", r"\1", t)
+    return re.sub(r"\s+", " ", t).strip(" -'")

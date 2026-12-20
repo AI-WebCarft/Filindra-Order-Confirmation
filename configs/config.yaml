@@ -8,7 +8,7 @@ project:
 models:
   stt: stt-scratch      # les DEUX modèles STT : stt-scratch (principal, entraîné de zéro), whisper-base (référence)
   nlu: nlu-scratch      # options : nlu-scratch (léger, défaut), qwen2.5-0.5b (lourd : à la demande)
-  tts: mms-tts-fra      # options : mms-tts-fra, tts-scratch
+  tts: pocket-tts-estelle   # voix Estelle (choisie le 20/12/2026) ; options : mms-tts-fra, tts-scratch
 
 audio:
   stt_sample_rate: 16000   # entrée des modèles STT

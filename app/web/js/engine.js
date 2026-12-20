@@ -49,10 +49,11 @@ export function createEngine({ mic, player, request = (...a) => fetch(...a), sil
 
   /* ---------- texte affiché */
   function words(text, spoken) {
-    const joined = text.replace(/\b(\d) (\d) (\d) (\d) (\d)\b/g, "$1$2$3$4$5");      // code postal épelé par la voix, écrit normalement
+    const spelled = new Set();                                 // code postal relu chiffre par chiffre : écrit normalement et masquable
+    const joined = text.replace(/\b\d( \d){4}\b/g, (m) => { const code = m.replaceAll(" ", ""); spelled.add(code); return code; });
     return joined.split(/\s+/).filter(Boolean).map((word) => {
       const [, pre, core, tail] = word.match(/^([«"(]*)(.*?)([.,;:!?»")]*)$/);
-      const entity = core === card.order?.id || (spoken && /^\d{4}$/.test(core)) ? "order" : /^\d{5}$/.test(core) ? "postal"
+      const entity = core === card.order?.id || (spoken && /^\d{4}$/.test(core)) ? "order" : spelled.has(core) || (spoken && /^\d{5}$/.test(core)) ? "postal"
         : spoken && /^(annul|confirm|modifi|chang)/i.test(core) ? "intent" : undefined;
       return { pre, text: core, entity, tail };
     });

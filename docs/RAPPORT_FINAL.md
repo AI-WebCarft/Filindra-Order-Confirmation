@@ -1,19 +1,20 @@
 # Rapport final – finalisation de l'assistante (19/12/2026, branche `finalisation`)
 
+> **20/12/2026 : l'interface Premium d'origine a été restaurée** depuis `819da05`. Détail : [FRONTEND.md](FRONTEND.md).
+
 ## 1. Fonctionnalités corrigées
 | Sujet | Avant | Maintenant |
 |---|---|---|
-| Interface | Gradio et Premium côte à côte | Premium seule (`app/server.py`, `app/web/`), simplifiée |
+| Interface | Gradio et Premium côte à côte | Premium seule (`app/server.py`, `app/web/`), design d'origine |
 | Modèles STT | Trois choix, dont « Recommandé » | From Scratch (par défaut) et Whisper (référence) |
 | Identité | Essai perdu sur une erreur de transcription | Relecture, « oui », puis comparaison ; seuls les échecs **confirmés** comptent (3 au plus) ; le champ faux n'est jamais indiqué |
 | Conseillers | Phrase parfois prise pour une modification | Horaires donnés (lundi à samedi, 9 h à 19 h), aucun transfert annoncé ; l'assistante répond 24 h/24 |
-| Silence | L'appel restait muet | Relance après 12 s, puis aide au clavier ou pause |
+| Silence | L'appel restait muet | Relance après 12 s, puis mise en pause du micro |
 | Mot isolé pendant la relecture | « Oui, c'est exact » transcrit « ex » devenait le nom du client | Demande de répéter, informations gardées |
 | Commandes | Perdues à la fin de l'appel | Conservées dans `data/orders/orders.sqlite` |
-| Journaux | Sans limite de durée | Données personnelles masquées ; fichiers de plus de 30 jours effacés au démarrage |
-| Orbe | Ancienne version | Sphère fluide jaune et orange, quatre états et interruption, repli Canvas 2D, mouvement réduit |
+| Journaux | Sans limite de durée | Nom et code postal masqués ; fichiers de plus de 30 jours effacés au démarrage |
 
-Le code de référence de l'orbe annoncé « séparément » **n'a pas été reçu** : l'orbe est construit d'après sa description.
+L'orbe est celui de l'interface Premium d'origine.
 
 ## 2. Fichiers modifiés
 Liste exacte : `git diff --stat sauvegarde-avant-finalisation finalisation`.
@@ -27,7 +28,7 @@ Liste exacte : `git diff --stat sauvegarde-avant-finalisation finalisation`.
 |---|---|
 | `app/gradio_app.py`, `app/ui/*`, `tests/test_ui.py` | Interface Gradio et ses tests |
 | `src/voice_secretary/pipeline.py`, `tools/smoke_voice_pipeline.py` | Chaîne utilisée seulement par Gradio |
-| `demo/assistant-vocal.html`, `demo/assistant-vocal-premium.html` | Maquettes simulées, remplacées par l'application réelle |
+| `demo/assistant-vocal.html` | Première maquette simulée, remplacée par l'application réelle |
 
 Déplacés : `record_eval.py` et `chat_cli.py` vers `tools/` ; `test_pipeline_service.py` est devenu `test_service.py`.
 
@@ -37,9 +38,9 @@ confirmation explicite avant toute écriture, garde-fou RAM (marge de 0,8 Go inc
 checkpoints, jeux de données. Qwen reste un outil d'évaluation, jamais un choix client.
 
 ## 5. Tests
-- Python : **2 678 réussis, 0 échec, 218 non lancés** (entraînement sur CPU, sur demande). Navigateur : **24 réussis, 0 échec**.
+- Python : **2 677 réussis, 0 échec, 218 non lancés** (entraînement sur CPU, sur demande). Navigateur : **25 réussis, 0 échec**.
 - Application réelle, texte tapé : identité, confirmation, demande de conseiller, abandon, fin d'appel ; ordinateur,
-  mobile, thèmes clair et sombre, repli 2D.
+  mobile, thèmes clair et sombre, français et arabe (interface restaurée).
 - Application réelle, **voix de synthèse envoyées à l'API**, sans micro ni page, quatre phrases par appel :
 
 | Voix | From Scratch | Whisper |
@@ -101,7 +102,7 @@ Fermer les applications lourdes (viser 2 Go de RAM libre), puis :
 & "C:\Users\pc\Documents\Voice Agent\.venv\Scripts\python.exe" -X utf8 "C:\Users\pc\Documents\VoiceAgent-frontend\app\server.py"
 ```
 
-Ouvrir <http://127.0.0.1:7860>, autoriser le micro, choisir From Scratch ou Whisper en haut à droite.
+Ouvrir <http://127.0.0.1:7860>, autoriser le micro, choisir From Scratch ou Whisper en haut à gauche.
 Identité de démonstration : commande 1042, Sara Benali, code postal 20250. Arrêter avec Ctrl+C.
 
 Remettre les commandes fictives à zéro, application fermée (l'ancienne base est copiée) :

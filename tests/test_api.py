@@ -183,10 +183,18 @@ def test_tts_failure_keeps_the_text(make_api):
 @pytest.mark.parametrize("model, stt", [("scratch", "stt-scratch"), ("pretrained", "whisper-base")])
 def test_two_configurations_differ_only_by_transcription(make_api, model, stt):
     api = make_api(stt_texts=["bonjour"])
+    build = api.service._factory
+
+    def named(kind, name):                     # comme les vrais modèles : le nom est celui du registre
+        made = build(kind, name)
+        made.name = name
+        return made
+
+    api.service._factory = named
     sid, events = api.start(model=model)
     assert events[-1]["view"]["selection"] == {"stt": stt, "nlu": "nlu-scratch", "tts": "mms-tts-fra",
                                                "reply_mode": "templates"}
-    assert next(e for e in api.speak(sid, wav()) if e["type"] == "transcript")["model"] == "fake-stt"
+    assert next(e for e in api.speak(sid, wav()) if e["type"] == "transcript")["model"] == stt
     assert ("stt", stt) in api.service.loaded()
 
 

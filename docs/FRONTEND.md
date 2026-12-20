@@ -1,17 +1,19 @@
-# Interface (`app/web/`)
+# Interface Premium (`app/web/`)
 
-Une seule page, servie par `app/server.py`, sans police, script ni image venus d'Internet (CSP stricte).
+Interface d'origine, restaurée le 20/12/2026 depuis le commit `819da05`. **Aucun changement visuel sans accord** :
+`tests/test_web.py` compare les styles, le balisage et l'orbe à la référence `demo/assistant-vocal-premium.html`.
 
-| Élément | Comportement |
+| Fichier | État par rapport à `819da05` |
 |---|---|
-| Accueil | Nom, message de bienvenue, orbe, « Démarrer la conversation » |
-| Modèle | From Scratch (par défaut) ou Whisper |
-| Disponibilité | Assistante 24 h/24 ; conseillers du lundi au samedi, 9 h à 19 h, état du moment donné par le serveur |
-| Appel | Transcription, informations de la commande après vérification, champ clavier toujours visible, fin d'appel |
-| Silence | Relance après 12 s, puis aide au clavier ou pause |
-| Affichage | Thème clair par défaut, thème sombre, mobile, français, anglais, arabe |
+| `index.html`, `styles.css`, `js/orb.js`, `js/main.js`, `js/vad.js`, `worklet/capture.js` | Identiques |
+| `js/ui.js` | Menu à deux choix (From Scratch par défaut, Whisper), lien avec le serveur actuel, masquage du code postal |
+| `js/i18n.js` | Noms des deux modèles, texte de confidentialité exact |
+| `js/sound.js`, `js/engine.js` | Relance après 12 s de silence, choix du modèle, code postal relu écrit « 20250 » ; aucun effet sur le design |
 
-## Orbe (`js/orb.js`)
-Sphère jaune et orange dessinée en WebGL, d'après une description écrite : aucun code ni fichier extérieur.
-États : attente, écoute, réflexion, parole, interruption. L'écoute suit le volume du micro, la parole celui de la voix jouée.
-Sans WebGL, un dessin Canvas 2D prend le relais (essai : `?orbe=2d`). Le mouvement est réduit si Windows le demande.
+**Code postal** : affiché en entier seulement pendant la relecture, pour que la personne puisse le contrôler. Il devient
+« 20••• », à l'écran et dans la transcription copiée, dès que l'identité est vérifiée ou bloquée, ou que l'appel se termine.
+Le serveur garde la valeur complète pour la vérification.
+
+La police Inter est chargée depuis Google Fonts, comme à l'origine ; hors ligne, Segoe UI prend le relais.
+
+La version simplifiée, retirée, reste consultable : étiquette Git `interface-simplifiee`.

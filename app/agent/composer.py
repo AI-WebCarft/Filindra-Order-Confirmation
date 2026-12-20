@@ -27,7 +27,7 @@ from voice_secretary.text.normalize import fold
 
 MONTHS = ("janvier février mars avril mai juin juillet août septembre octobre novembre décembre").split()
 IDENTITY = {"numero_commande": "le numéro de commande", "nom": "votre nom", "code_postal": "votre code postal"}
-KEYBOARD = "Vous pouvez écrire votre réponse en bas de l'écran, au clavier."
+KEYBOARD = "Vous pouvez écrire votre réponse avec le bouton clavier."
 #: façons de redemander une information mal transcrite, de la plus simple à la plus sûre
 ASK_AGAIN = {
     "numero_commande": ("Quel est le numéro de commande ?",
@@ -123,7 +123,7 @@ class Composer:
             tips = "Dites le code postal chiffre par chiffre. " \
                 if "code_postal" in body.expected and "chiffre" not in body.text and d.kind is not K.IDENTITY_FAILED else ""
             if d.kind in (K.IDENTITY_FAILED, K.ASK_REPHRASE, A.CLARIFY) and "clavier" not in body.text:
-                tips += "Vous pouvez aussi répondre au clavier. "
+                tips += "Vous pouvez aussi répondre avec le bouton clavier. "
             body.text = f"{head}{dot}{tips}{question}"
 
         prefix = []

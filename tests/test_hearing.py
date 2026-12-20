@@ -95,7 +95,7 @@ def test_after_a_refusal_the_number_is_not_quoted_and_the_keyboard_is_offered(ap
     api.say(sid, "Je veux annuler la commande 1042")
     assert "Robin Dupont" in reply(api.say(sid, "Robin Dupont, 20250"))
     refused = reply(api.say(sid, "oui"))
-    assert "Il vous reste 2 essais" in refused and "au clavier" in refused and refused.endswith("?")
+    assert "Il vous reste 2 essais" in refused and "bouton clavier" in refused and refused.endswith("?")
     again = reply(api.say(sid, "blabla blibli blublu truc machin"))
     assert "1042" not in again, again
 

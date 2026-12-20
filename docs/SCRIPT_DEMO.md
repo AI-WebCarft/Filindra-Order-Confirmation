@@ -12,7 +12,7 @@ politique de sécurité.
 2. **Avant chaque scénario**, application fermée : `python tools\reset_orders.py --oui`. Les commandes sont conservées d'un
    appel à l'autre : une commande annulée le reste.
 3. Lancer `python -X utf8 app\server.py`, puis ouvrir <http://127.0.0.1:7860>.
-4. Choisir From Scratch ou Whisper en haut à droite, puis « Démarrer la conversation ».
+4. Choisir From Scratch ou Whisper en haut à gauche, puis « Démarrer l'appel ».
 5. Dire « mille quarante-deux » pour le numéro et le code postal chiffre par chiffre. Toujours écouter la relecture avant de
    dire « oui ».
 

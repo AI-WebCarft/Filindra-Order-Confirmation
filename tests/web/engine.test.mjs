@@ -156,3 +156,7 @@ test("code postal épelé par la voix : affiché normalement et masquable", asyn
   const s = setup(); await started(s); s.answers.push(s.reply("Code postal 2 0 2 5 0. Est-ce exact ?")); s.engine.sendText("voilà"); await until(() => s.mic.listens.length === 2, "écoute");
   assert.equal(s.said.agent.at(-1).text, "Code postal 20250. Est-ce exact ?"); assert.deepEqual(s.said.agent.at(-1).entities, ["postal:20250"]);
 });
+test("code postal d'une adresse à confirmer : jamais pris pour celui de l'identité", async () => {
+  const s = setup(); await started(s); s.answers.push(s.reply("Confirmez-vous 12 rue des Lilas, 20100 Casablanca ?")); s.engine.sendText("voilà"); await until(() => s.mic.listens.length === 2, "écoute");
+  assert.deepEqual(s.said.agent.at(-1).entities, []);
+});

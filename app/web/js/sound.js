@@ -1,8 +1,28 @@
-/* ====================================================================== MICRO, LECTURE DE LA VOIX */
+/* ====================================================================== SONS, MICRO, LECTURE DE LA VOIX */
 import { createDetector, rms, wav } from "./vad.js";
 
 let ctx;
 const context = () => (ctx ??= new (window.AudioContext || window.webkitAudioContext)());
+
+/* sons brefs de l'interface et vibration */
+export const Sound = (() => {
+  let enabled = false;
+  function tone(freq, at, len) {
+    const c = context(), o = c.createOscillator(), g = c.createGain(), s = c.currentTime + at;
+    o.frequency.value = freq;
+    g.gain.setValueAtTime(0, s); g.gain.linearRampToValueAtTime(.035, s + .03); g.gain.exponentialRampToValueAtTime(.0001, s + len);
+    o.connect(g).connect(c.destination); o.start(s); o.stop(s + len);
+  }
+  return {
+    get enabled() { return enabled; },
+    toggle() { enabled = !enabled; if (enabled) this.play("start"); },
+    play(kind) {
+      if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.(kind === "cut" ? 8 : 14);
+      if (!enabled) return;
+      try { if (kind === "start") { tone(523, 0, .35); tone(784, .11, .5); } else if (kind === "end") { tone(659, 0, .35); tone(440, .12, .55); } } catch { /* audio indisponible */ }
+    },
+  };
+})();
 
 /* Micro : le son n'est gardé, en mémoire, que pendant l'écoute, et oublié dès qu'il est envoyé au serveur local. */
 export function createMic() {

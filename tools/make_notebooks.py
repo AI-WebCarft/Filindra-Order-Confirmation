@@ -305,6 +305,7 @@ STT_MODULES = [
     "voice_secretary/stt/__init__.py", "voice_secretary/stt/base.py", "voice_secretary/stt/scratch_model.py",
     "voice_secretary/stt/scratch_stt.py", "voice_secretary/stt/whisper_stt.py",
     "voice_secretary/training/__init__.py", "voice_secretary/training/stt_train.py",
+    "voice_secretary/training/stt_augment.py", "voice_secretary/data_prep/stt_banc_exclus.json",
 ]
 
 NB04 = [
@@ -492,10 +493,324 @@ else:
 ]
 
 
+# ======================================================================================
+# Réentraînement du 21/12/2026 (diagnostic : WER 0,62 dès la validation, aucune phrase courte, aucune variation
+# d'enregistrement). Les notebooks 03 et 04 restent la trace exacte du premier entraînement.
+NB03B = [
+    md(r'''
+# 03b – Phrases courtes pour le STT « from scratch » : Common Voice FR
+
+**⚠️ Seuil d'approbation** : téléchargement de l'archive Common Voice FR (plusieurs dizaines de Go) sur le **disque de Colab**, jamais sur Drive. Seule une sélection d'environ 60 h (≈ 1,5 Go) est écrite sur Drive. Aucun GPU.
+
+Pourquoi (diagnostic du 21/12/2026) : MLS et FLEURS n'ont **aucun segment de moins de 3 s**. Les réponses au téléphone durent 1 à 3 s, et le modèle n'a jamais entendu de micros variés.
+
+- **Licence** : Common Voice est publié en **CC0**. Le téléchargement demande d'accepter les conditions de Mozilla sur la page du jeu de données : c'est à vous de le faire, puis de copier le lien de l'archive dans `CV_URL`.
+- **Sélection** (`stt_data.select_common_voice`) :
+  - clips de 1 à 10 s de `train.tsv` ;
+  - texte entièrement écrivable par le modèle ;
+  - au plus 20 min par voix, en tour à tour entre les voix (Common Voice est dominé par quelques voix).
+- **Exclusions** : aucune phrase du banc de 36, des validations ou des tests MLS et FLEURS. `test.tsv` n'est jamais lu.
+- **Validation courte** : 400 clips de `dev.tsv`, répartis entre les voix (`cv_dev`).
+- **Reprise** : si la sélection est déjà sur Drive, elle est relue et vérifiée (SHA-256), rien n'est retéléchargé.
+- **Erreur affichée ?** Ne pas contourner : copier le message.
+'''),
+    code(COMMON_SETUP),
+    code(r'''
+CV_APPROUVE = False          # passer à True après accord : téléchargement de l'archive sur le disque Colab
+CV_URL = None                # lien de l'archive Common Voice FR, copié après acceptation des conditions de Mozilla
+HEURES_CV, MINUTES_PAR_LOCUTEUR, N_DEV = 60.0, 20.0, 400
+assert CV_APPROUVE, "Téléchargement Common Voice non approuvé : ne pas continuer"
+assert drive_usage_gb() + 1.8 <= 10.4, "Budget Drive (§4.5) dépassé : s'arrêter et le signaler"
+!pip -q install pyarrow soundfile
+'''),
+    embed_modules(STT_MODULES),
+    md("## 1. Sélection vérifiée, écrite sur Drive"),
+    code(r'''
+import subprocess
+from voice_secretary.data_prep import stt_data as D
+
+OUT = DRIVE / "data" / "common_voice_fr"
+DONE = OUT / "manifest_parts.json"
+if DONE.exists():
+    m = json.loads(DONE.read_text(encoding="utf-8"))
+    for split in ("train", "dev"):
+        D.load_parts(OUT / split, m[split])                     # relecture complète : chaque part vérifiée
+    print("Déjà préparé et vérifié.")
+else:
+    ARCH = LOCAL / "common_voice_fr.tar.gz"
+    if not ARCH.exists():
+        assert CV_URL, "Renseigner CV_URL (lien de l'archive Common Voice FR)"
+        part = ARCH.with_name(ARCH.name + ".part")
+        subprocess.run(["wget", "-q", "-c", "-O", str(part), CV_URL], check=True)
+        part.rename(ARCH)
+    print(f"Archive : {ARCH.stat().st_size / 1e9:.2f} Go")
+    tsv = D.extract_tsvs(ARCH, LOCAL / "cv_tsv")
+    durations = D.cv_durations(tsv / "clip_durations.tsv")
+    excluded = D.known_eval_texts(MANIFESTS)
+    dev = D.select_cv_dev(D.read_tsv(tsv / "dev.tsv"), durations, excluded, n=N_DEV)
+    excluded |= {D.normalized(r["texte"]) for r in dev}
+    train = D.select_common_voice(D.read_tsv(tsv / "train.tsv"), durations, excluded,
+                                  minutes_per_speaker=MINUTES_PAR_LOCUTEUR, max_hours=HEURES_CV)
+    assert not {r["locuteur"] for r in train} & {r["locuteur"] for r in dev}, "Une voix à la fois en train et en dev"
+    clips = LOCAL / "cv_clips"
+    D.extract_clips(ARCH, {r["path"] for r in train + dev}, clips)
+    m = {"source": ARCH.name, "archive_octets": ARCH.stat().st_size, "licence": "CC0 (Mozilla Common Voice)",
+         "regle": {"duree_s": [D.CV_MIN_S, D.CV_MAX_S], "minutes_par_locuteur": MINUTES_PAR_LOCUTEUR,
+                   "heures_max": HEURES_CV, "graine": D.SEED, "exclus": "banc, validations et tests MLS/FLEURS"},
+         "train": D.write_parts(train, clips, OUT / "train"), "dev": D.write_parts(dev, clips, OUT / "dev"),
+         "heures_train": round(sum(r["duree"] for r in train) / 3600, 2),
+         "locuteurs_train": len({r["locuteur"] for r in train}), "clips_dev": len(dev),
+         "locuteurs_dev": len({r["locuteur"] for r in dev})}
+    for target in (DONE, MANIFESTS / "common_voice_fr" / "manifest_parts.json"):   # en dernier : atteste la fin
+        target.parent.mkdir(parents=True, exist_ok=True)
+        tmp = target.with_name(target.name + ".tmp")
+        tmp.write_text(json.dumps(m, ensure_ascii=False, indent=1), encoding="utf-8")
+        tmp.replace(target)
+print({k: m[k] for k in ("heures_train", "locuteurs_train", "clips_dev", "locuteurs_dev")})
+print(f"Drive : {drive_usage_gb():.2f} Go")
+'''),
+    md("## Écoute de contrôle (texte et audio correspondent-ils ?)"),
+    code(r'''
+import pyarrow.parquet as pq
+from IPython.display import Audio, display
+for split in ("train", "dev"):
+    row = pq.read_table(sorted((OUT / split).glob("*.parquet"))[0]).slice(0, 1).to_pylist()[0]
+    print(split, "|", row["id"], "|", round(row["duree"], 2), "s |", row["texte"])
+    display(Audio(data=row["audio"]))
+'''),
+]
+
+NB04B = [
+    md(r'''
+# 04b – Réentraînement du STT « from scratch » à partir du modèle actuel
+
+**⚠️ Seuil d'approbation** : entraînement GPU sur Colab, **budget distinct** du premier (`gpu_stt_v2.json`). Par défaut, « Tout exécuter » **s'arrête à la première cellule de configuration**.
+
+Pourquoi (diagnostic du 21/12/2026) :
+- WER de validation de 0,62 et 0,59 à 0,63 sur une vraie voix : le modèle est faible partout ;
+- 58,5 h de livres lus, aucune phrase de moins de 3 s, aucune variation de micro ni de bruit.
+
+Ce qui change par rapport au notebook 04 :
+- **Départ depuis le modèle actuel** (`models/stt_scratch`, appris de zéro), vérifié par SHA-256. Aucun poids extérieur au projet.
+- **Données** : MLS + FLEURS + **Common Voice FR** (notebook 03b), plus des **phrases du domaine** si l'équipe en a enregistré avec consentement (`data/domaine/manifest.csv`). Les phrases et les voix du banc de 36 ne sont **jamais** apprises.
+- **Variations d'enregistrement** à chaque lot (`stt_augment`) : vitesse, gain, bruit, réverbération, bande passante, silences.
+- **Choix du meilleur modèle** sur les validations les plus proches d'un appel (FLEURS, `cv_dev`, `domaine`). MLS dev reste mesuré.
+- **Journal** : perte d'entraînement et WER sur 200 phrases d'entraînement à chaque validation, pour distinguer sous-apprentissage et sur-apprentissage.
+- **Sorties séparées** : `checkpoints/stt_scratch_v2`, `models/stt_scratch_v2`. Le premier modèle et ses checkpoints ne sont jamais modifiés.
+
+Comme le 04 : deux étapes (`essai` puis `entrainement`), M0, nombre de pas fixé une fois, reprise exacte, test final unique.
+'''),
+    code(COMMON_SETUP),
+    code(r'''
+ETAPE = "essai"              # "essai" : M0 + vitesse + reprise, puis ARRÊT ; "entrainement" : seulement après accord
+GPU_APPROUVE = False         # passer à True après accord explicite
+HOURS_BUDGET = None          # heures GPU approuvées pour CE réentraînement (compteur distinct du premier)
+EVALUER_TEST = False         # True uniquement à la fin, quand plus rien ne doit changer
+AVEC_CV = True               # False seulement si Common Voice n'a pas pu être préparé (notebook 03b)
+assert GPU_APPROUVE and HOURS_BUDGET, "Entraînement GPU non approuvé : ne pas continuer"
+assert ETAPE in ("essai", "entrainement"), ETAPE
+assert ETAPE == "entrainement" or (HOURS_BUDGET <= 1.0 and not EVALUER_TEST), "Essai : 1 h de GPU au plus, sans test"
+
+class EssaiTermine(Exception):
+    """Arrêt volontaire : ce n'est pas une erreur."""
+
+assert drive_usage_gb() + 0.6 <= 10.4, "Budget Drive (§4.5) dépassé : s'arrêter et le signaler"
+!pip -q install soundfile librosa "datasets>=3" pyarrow pyyaml scipy
+import torch
+DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
+assert DEVICE == "cuda", "Activer un GPU : Exécution > Modifier le type d'exécution"
+!nvidia-smi --query-gpu=name,memory.total --format=csv
+'''),
+    embed_modules(STT_MODULES),
+    md("## 1. Données vérifiées : MLS, FLEURS, Common Voice et phrases du domaine"),
+    code(r'''
+from dataclasses import replace
+import random
+from voice_secretary.data_prep import stt_data as D
+from voice_secretary.training.stt_train import (GPUClock, LazyAudioDataset, Trainer, TrainConfig, data_fingerprint,
+                                                check_resume, epoch_batches, export_best, measure_speed, plan_steps,
+                                                verified_info, write_json)
+from voice_secretary.stt.scratch_model import STTConfig
+from datasets import Audio, load_dataset
+
+MLS, MLS_MAN = DRIVE / "data" / "mls_plan_b", MANIFESTS / "mls_plan_b"
+FLEURS_MAN = D.read_csv(MANIFESTS / "fleurs" / "fleurs_fr_fr.csv")
+FLEURS_REV = "70bb2e84b976b7e960aa89f1c648e09c59f894dd"
+CV = DRIVE / "data" / "common_voice_fr"
+DOMAINE = DRIVE / "data" / "domaine"         # facultatif : manifest.csv (fichier, texte, locuteur, jeu) + WAV
+LOCUTEURS_DU_BANC = {"L01"}                  # voix du banc d'évaluation (tools/record_eval.py) : jamais apprises
+
+def fleurs(split):
+    rows = load_dataset("google/fleurs", "fr_fr", split=split, revision=FLEURS_REV, cache_dir=str(LOCAL / "hf"))
+    out = D.load_fleurs(rows.cast_column("audio", Audio(decode=False)), FLEURS_MAN, split)
+    assert len(out) == D.COUNTS[split], (split, len(out))
+    return out
+
+def dataset(rows):
+    return LazyAudioDataset([(r["audio"], r["texte"]) for r in rows], [r["duree"] for r in rows])
+
+v = D.load_validation()
+train_rows = D.load_mls_train(MLS, MLS_MAN) + fleurs("train")
+val_rows = D.validation_sets(D.load_mls_split(MLS, MLS_MAN, "dev"), fleurs("validation"), v)
+if AVEC_CV:
+    assert (CV / "manifest_parts.json").exists(), "Common Voice absent : exécuter le notebook 03b (ou AVEC_CV = False)"
+    cv = json.loads((CV / "manifest_parts.json").read_text(encoding="utf-8"))
+    train_rows += D.load_parts(CV / "train", cv["train"])
+    val_rows["cv_dev"] = D.load_parts(CV / "dev", cv["dev"])
+if (DOMAINE / "manifest.csv").exists():
+    dom = D.load_domain(DOMAINE, LOCUTEURS_DU_BANC, D.bench_texts())
+    train_rows += dom["train"]
+    if dom["validation"]:
+        val_rows["domaine"] = dom["validation"]
+BANC = D.bench_texts()
+before = len(train_rows)
+train_rows = [r for r in D.clean_train(train_rows) if D.normalized(r["texte"]) not in BANC]
+D.check_no_leak(train_rows, val_rows)
+SELECT_ON = tuple(k for k in val_rows if k != "mls_dev")       # validations les plus proches d'un appel
+train = dataset(train_rows)
+val = {k: (lambda ds: [ds[i] for i in range(len(ds))])(dataset(rows)) for k, rows in val_rows.items()}
+PROBE = [train[i] for i in random.Random(42).sample(range(len(train)), min(200, len(train)))]
+DATA_ID = data_fingerprint([[r["id"], r["texte"], r["duree"]] for r in train_rows],
+                           {k: [[r["id"], r["texte"]] for r in rows] for k, rows in val_rows.items()})
+short = sum(d < 3 for d in train.durations)
+print(f"train : {len(train)} exemples ({before - len(train)} écartés), {sum(train.durations) / 3600:.2f} h, "
+      f"{short} de moins de 3 s")
+print("validation :", {k: len(x) for k, x in val.items()}, "| choix du meilleur sur", SELECT_ON,
+      "| empreinte", DATA_ID[:16])
+'''),
+    md("## 2. Jalon M0 : sur-apprentissage de 20 phrases réelles (vérifie aussi la lecture des nouvelles données)"),
+    code(r'''
+M0_MAX_WER = 0.3
+CKPT = DRIVE / "checkpoints" / "stt_scratch_v2"
+clock = GPUClock(DRIVE / "checkpoints" / "gpu_stt_v2.json", HOURS_BUDGET)
+print(f"GPU : {clock.hours:.2f} h consommées sur {HOURS_BUDGET} h")
+m0_file = CKPT / "m0.json"
+if not (m0_file.exists() and json.loads(m0_file.read_text())["data_id"] == DATA_ID):
+    m0 = [train[i] for i in random.Random(42).sample(range(len(train)), 20)]
+    m0_cfg = TrainConfig(lr=1e-3, batch_seconds=200, max_epochs=300, eval_every_steps=100, save_every_steps=10**9,
+                         save_every_minutes=10**6, augment=False, schedule="constant")
+    shutil.rmtree(LOCAL / "m0", ignore_errors=True)
+    with clock:
+        m0_trainer = Trainer(LOCAL / "m0", STTConfig(), m0_cfg, device=DEVICE)
+        r = m0_trainer.fit(m0, m0, clock=clock)
+        diag = m0_trainer.diagnose(m0)
+    print("M0 :", r)
+    print(f"Diagnostic (poids finaux) : WER {diag['wer']:.3f}, CER {diag['cer']:.3f}, blancs {diag['blancs']:.2f}, "
+          f"sorties vides {diag['sorties_vides']}/20")
+    write_json(CKPT / "m0_diagnostic.json", {"data_id": DATA_ID, "resultat": r, **diag})     # avant l'assertion
+    assert r["best_wer"] < M0_MAX_WER, "M0 NON ATTEINT : s'arrêter et envoyer l'affichage"
+    write_json(m0_file, {"data_id": DATA_ID, "wer": r["best_wer"]})
+print("M0 atteint :", json.loads(m0_file.read_text()))
+'''),
+    md("## 3. Vitesse (variations comprises) et reprise réelles → nombre de pas"),
+    code(r'''
+REPRENDRE_DE = DRIVE / "models" / "stt_scratch"          # modèle actuel, appris de zéro (50 000 pas)
+INIT_SHA = "62f8c94de45ab4014c8396c7f05b5f0802daed9cac0340ede9a0a0fef70c0270"   # model_sha256 de son config.json
+BASE = TrainConfig(lr=5e-4, batch_seconds=160, max_epochs=20, wave_augment=True, init_sha256=INIT_SHA,
+                   select_on=SELECT_ON)
+GPU = torch.cuda.get_device_name() if DEVICE == "cuda" else "cpu"
+plan_file, speed_file = CKPT / "plan.json", CKPT / "vitesse.json"
+
+def measured():
+    """Mesure déjà faite, sur les mêmes données et le même GPU."""
+    d = json.loads(speed_file.read_text()) if speed_file.exists() else {}
+    return d if (d.get("data_id"), d.get("gpu")) == (DATA_ID, GPU) else None
+
+if not plan_file.exists() and not measured():
+    for name in ("vitesse", "reprise"):
+        shutil.rmtree(LOCAL / name, ignore_errors=True)
+    with clock:
+        step_s, eval_s = measure_speed(train, train.durations, val, STTConfig(), BASE, DEVICE, LOCAL / "vitesse", clock)
+        pairs = check_resume(train, train.durations, STTConfig(), BASE, DEVICE, LOCAL / "reprise", clock)
+    write_json(speed_file, {"data_id": DATA_ID, "gpu": GPU, "s_par_pas": step_s, "s_par_validation": eval_s,
+                            "pas_par_epoque": len(epoch_batches(train.durations, BASE, 0)), "pertes_reprise": pairs,
+                            "memoire_gpu_go": torch.cuda.max_memory_allocated() / 1e9 if DEVICE == "cuda" else 0})
+
+if ETAPE == "essai":
+    m = measured()
+    print(json.dumps(m, ensure_ascii=False, indent=1))
+    print(f"GPU consommé jusqu'ici : {clock.hours:.2f} h (compté dans tout budget ci-dessous)")
+    for h in (3, 4, 6, 8, 10):
+        try:
+            k = plan_steps(h - clock.hours, m["s_par_pas"], m["s_par_validation"], m["pas_par_epoque"], BASE,
+                           reserve_h=0.8)
+            print(f"plafond {h} h → {k} pas, {k / m['pas_par_epoque']:.1f} époques")
+        except RuntimeError as e:
+            print(f"plafond {h} h → {e}")
+    raise EssaiTermine("ESSAI TERMINÉ (arrêt volontaire). Envoyer l'affichage ci-dessus ; ne rien lancer d'autre.")
+
+if not plan_file.exists():
+    m = measured()
+    write_json(plan_file, {**m, "max_steps": plan_steps(clock.remaining, m["s_par_pas"], m["s_par_validation"],
+                                                        m["pas_par_epoque"], BASE, reserve_h=0.8)})
+plan = json.loads(plan_file.read_text())
+assert plan["data_id"] == DATA_ID, "Les données ont changé depuis le calcul du planning : s'arrêter et le signaler"
+print(plan, f"→ {plan['max_steps'] / plan['pas_par_epoque']:.1f} époques")
+'''),
+    md("## 4. Réentraînement (départ depuis le modèle actuel, reprenable, budget plafonné)"),
+    code(r'''
+trainer = Trainer(CKPT, STTConfig(), replace(BASE, max_steps=plan["max_steps"]), device=DEVICE, data_id=DATA_ID)
+if not trainer.resume():
+    trainer.start_from(REPRENDRE_DE / "model.pt")
+with clock:
+    result = trainer.fit(train, val, durations=train.durations, clock=clock, reserve_h=0.6, probe=PROBE)
+print(result, f"\nGPU : {clock.hours:.2f} h | Drive : {drive_usage_gb():.2f} Go")
+'''),
+    md("## 5. Export séparé et comparaison avec le modèle de départ (mêmes validations)"),
+    code(r'''
+MODEL = DRIVE / "models" / "stt_scratch_v2"
+assert MODEL != REPRENDRE_DE
+print("Meilleur modèle :", export_best(CKPT, MODEL))
+cmp_file = CKPT / "comparaison_v1_v2.json"
+best = verified_info(CKPT / "best.pt")
+if not (cmp_file.exists() and json.loads(cmp_file.read_text())["sha256_v2"] == best["sha256"]):
+    shutil.rmtree(LOCAL / "v1", ignore_errors=True)
+    with clock:
+        v1 = Trainer(LOCAL / "v1", STTConfig(), BASE, device=DEVICE, log=lambda m: None)
+        v1.start_from(REPRENDRE_DE / "model.pt")
+        r1 = v1.evaluate(val)
+    write_json(cmp_file, {"sha256_v2": best["sha256"], "pas_v2": best["step"], "selection": list(SELECT_ON),
+                          "jeux": {k: {"wer_v1": r1["jeux"][k]["wer"], "wer_v2": best["val_jeux"][k]} for k in val}})
+for k, x in json.loads(cmp_file.read_text())["jeux"].items():
+    print(f"{k:20} WER v1 {x['wer_v1']:.3f} → v2 {x['wer_v2']:.3f}")
+print("À copier dans le dépôt local : models/stt_scratch_v2/ (model.pt + config.json). models/stt_scratch reste intact.")
+'''),
+    md("## 6. Test final – une seule fois (`EVALUER_TEST`)\n\n"
+       "FLEURS test puis MLS test, comme pour le premier modèle. Scratch v2 et whisper-base dans les mêmes conditions."),
+    code(r'''
+if not EVALUER_TEST:
+    print("Test final NON exécuté (EVALUER_TEST = False).")
+else:
+    import transformers
+    from voice_secretary.evaluation.stt_final import open_final_test, run_final
+    from voice_secretary.stt.scratch_stt import ScratchSTT
+    from voice_secretary.stt.whisper_stt import WhisperSTT
+    RESULT = MANIFESTS / "stt_test_final_v2.json"
+    assert clock.remaining >= 0.5, "Budget GPU insuffisant pour le test final (0,5 h réservée) : accord nécessaire"
+
+    def tick():
+        clock.tick()
+        assert clock.remaining > 0, "Budget GPU épuisé pendant le test : s'arrêter et le signaler (reprise possible)"
+
+    sha = open_final_test(CKPT, MODEL, RESULT)                       # verrou écrit AVANT de lire le test
+    sets = {"fleurs_test": fleurs("test"), "mls_test": D.load_mls_split(MLS, MLS_MAN, "test")}
+    WHISPER_REV = "e37978b90ca9030d5170a5c07aadb050351a65bb"
+    models = {"stt-scratch": lambda: ScratchSTT(checkpoint=MODEL, device=DEVICE),
+              "whisper-base": lambda: WhisperSTT("whisper-base", device=DEVICE, revision=WHISPER_REV)}
+    info = {"machine": torch.cuda.get_device_name() if DEVICE == "cuda" else "cpu", "torch": torch.__version__,
+            "transformers": transformers.__version__, "whisper_revision": WHISPER_REV, "fleurs_revision": FLEURS_REV}
+    with clock:
+        report = run_final(models, sets, sha, CKPT / "test_final", RESULT, info, tick)
+    print(json.dumps(report, ensure_ascii=False, indent=1))
+'''),
+]
+
+
 def main() -> None:
     NB_DIR.mkdir(exist_ok=True)
     for name, cells in (("03_stt_data_prep.ipynb", NB03), ("04_stt_scratch_train.ipynb", NB04),
-                        ("05_tts_data_prep.ipynb", NB05)):
+                        ("05_tts_data_prep.ipynb", NB05), ("03b_stt_common_voice.ipynb", NB03B),
+                        ("04b_stt_scratch_v2.ipynb", NB04B)):
         (NB_DIR / name).write_text(json.dumps(notebook(cells), ensure_ascii=False, indent=1) + "\n", encoding="utf-8",
                                    newline="\n")
         print("écrit :", NB_DIR / name)

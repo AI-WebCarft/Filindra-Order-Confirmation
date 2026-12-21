@@ -72,6 +72,26 @@ Constat du 01/12/2026 : 403 depuis Colab, alors que la même requête (URL, en-t
 4. Le nombre de pas est fixé au premier lancement de l'étape entraînement (l'essai ne le fige pas). Si un GPU plus lent est attribué ensuite, l'entraînement peut s'arrêter au budget avant la fin prévue : le signaler.
 5. Le test final (`EVALUER_TEST = True`) se fait une fois, à la toute fin, sur décision. Il verrouille l'entraînement. 0,5 h de budget lui est réservée.
 
+## 3 ter. Réentraînement du STT (21/12/2026) – notebooks 03b et 04b (⛔ accords séparés)
+
+Pourquoi : voir `docs/DIAGNOSTIC_STT_SCRATCH.md` (WER 0,62 dès la validation, aucune phrase courte, aucune variation de micro). Les notebooks 03 et 04 restent la trace du premier entraînement : ne pas les relancer.
+
+1. **03b – Common Voice FR** (accord : téléchargement de plusieurs dizaines de Go sur le **disque Colab**, ≈ 1,5 Go écrits sur Drive, aucun GPU).
+   - Sur la page Common Voice de Mozilla, **vous** acceptez les conditions et récupérez le lien de l'archive française. Licence : CC0.
+   - Dans le notebook : `CV_APPROUVE = True`, `CV_URL = "<lien>"`, puis « Tout exécuter ».
+   - Résultat sur Drive : `data/common_voice_fr/` (parts vérifiées par SHA-256) et `manifests/common_voice_fr/manifest_parts.json`.
+   - Exclusions automatiques : les phrases du banc de 36, des validations et des tests. `test.tsv` n'est jamais lu.
+2. **Phrases du domaine** (facultatif, avec consentement) : sur Drive, `data/domaine/manifest.csv` avec les colonnes `fichier, texte, locuteur, jeu` (`train` ou `validation`) et les WAV à côté.
+   - Une voix du banc d'évaluation (`L01`…) est refusée : le banc doit rester une mesure sur une voix inconnue.
+   - Une même voix ne peut pas être à la fois en `train` et en `validation`.
+3. **04b – réentraînement** (accord GPU, **budget distinct** : `checkpoints/gpu_stt_v2.json`).
+   - Prérequis : `models/stt_scratch/` (le modèle actuel) doit être sur Drive. Il est vérifié par SHA-256 et n'est jamais modifié.
+   - Mêmes étapes que le 04 : d'abord `ETAPE = "essai"` avec `HOURS_BUDGET = 1.0`, renvoyer l'affichage ; ensuite `ETAPE = "entrainement"`, après un second accord.
+   - Résultats :
+     - `checkpoints/stt_scratch_v2/`, avec `journal_entrainement.jsonl` (perte, WER d'entraînement et WER de validation) et `comparaison_v1_v2.json` ;
+     - `models/stt_scratch_v2/`.
+   - Me renvoyer le journal, la comparaison et le dossier `models/stt_scratch_v2/`. Le nouveau modèle sera mesuré sur vos 36 enregistrements avant de remplacer quoi que ce soit dans l'application.
+
 ## 4. Me renvoyer les résultats (petits fichiers texte uniquement)
 
 À la fin, dans Drive, télécharger le dossier **`VoiceSecretary/manifests`** (quelques Mo, sans audio) et le copier par-dessus `data/manifests/` dans le dépôt local. Il contiendra notamment :

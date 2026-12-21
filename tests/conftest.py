@@ -68,7 +68,7 @@ SARA = {"numero_commande": "1042", "nom": "Sara Benali", "code_postal": "20250"}
 
 # Tests qui entraînent de petits modèles sur CPU (plusieurs minutes à 100 % du processeur) : sur demande
 # seulement (RUN_CPU_TRAIN=1), pour ne pas bloquer le PC de démonstration (docs/RAPPORT_PC.md).
-_CPU_TRAIN = {"test_stt_training.py", "test_stt_data.py", "test_siwis.py", "test_notebook03_execution.py"}
+_CPU_TRAIN = {"test_stt_training.py", "test_stt_retrain.py", "test_notebooks_v2_execution.py", "test_stt_data.py", "test_siwis.py", "test_notebook03_execution.py"}
 _CPU_TRAIN_TESTS = {"test_overfit_tiny_batch"}
 
 

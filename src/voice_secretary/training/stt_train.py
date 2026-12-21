@@ -8,6 +8,14 @@ Conçu pour Colab (GPU) mais exécutable sur CPU avec de petites données (tests
 - Toute valeur non finie arrête l'entraînement sans rien sauvegarder.
 - Le temps est compté par `GPUClock` (M0, évaluations et sauvegardes comprises), dans un fichier distinct des
   checkpoints : une coupure ne remet jamais le compteur en arrière.
+
+Ajouts du 21/12/2026, après le diagnostic sur les enregistrements réels (WER 0,62 dès la validation) :
+- `wave_augment` : variations des conditions d'enregistrement (`stt_augment`), fonction de (graine, pas, rang) ;
+- journal : perte d'entraînement moyenne tous les `log_loss_every` pas, et WER sur un échantillon fixe
+  d'entraînement (`probe`) à chaque validation, pour distinguer sous- et sur-apprentissage ;
+- `start_from` : poursuivre l'apprentissage à partir d'un modèle exporté (lui-même appris de zéro), vérifié par
+  SHA-256 (`init_sha256`) ;
+- `select_on` : jeux de validation qui décident du meilleur modèle (les autres restent mesurés et journalisés).
 """
 
 from __future__ import annotations
@@ -28,6 +36,7 @@ from torch import nn
 
 from voice_secretary.evaluation.stt_metrics import normalize_for_wer, score
 from voice_secretary.stt.scratch_model import ALPHABET, CTCModel, STTConfig, greedy_decode, text_to_targets
+from voice_secretary.training.stt_augment import WaveAugment, augment_wave
 
 Example = tuple[np.ndarray, str]            # (audio 16 kHz float32, transcription)
 TEST_LOCK = "test_final_verrou.json"        # écrit avant de lire le test : plus aucun entraînement ensuite
@@ -51,6 +60,19 @@ class TrainConfig:
     grad_clip: float = 5.0
     augment: bool = True                    # SpecAugment (désactivé seulement pour M0 et les tests synthétiques)
     schedule: str = "cosinus"               # "constant" pour M0 : on teste la capacité à apprendre, pas la décroissance
+    wave_augment: bool = False              # variations d'enregistrement sur le signal (stt_augment)
+    init_sha256: str = ""                   # modèle de départ attendu par start_from ("" : départ de zéro)
+    select_on: tuple[str, ...] = ()         # jeux qui décident du meilleur modèle ; vide : tous
+    log_loss_every: int = 50                # perte moyenne écrite dans le journal tous les N pas
+
+
+# Champs ajoutés après le premier entraînement : laissés à leur valeur par défaut, ils ne changent pas l'empreinte,
+# pour que les checkpoints existants restent relisibles (reprise, relecture après le test final).
+_ADDED = {"wave_augment": False, "init_sha256": "", "select_on": (), "log_loss_every": 50}
+
+
+def config_identity(cfg: TrainConfig) -> dict:
+    return {k: v for k, v in asdict(cfg).items() if k not in _ADDED or v != _ADDED[k]}
 
 
 # ------------------------------------------------------------------ écritures atomiques
@@ -204,7 +226,9 @@ class Trainer:
         self.scaler = torch.amp.GradScaler("cuda", enabled=device.startswith("cuda"))
         self.step, self.epoch, self.pos, self.best_wer = 0, 0, 0, float("inf")
         self.recorded_hours, self.resumed = 0.0, False
-        self.fingerprint = data_fingerprint(asdict(model_cfg), asdict(cfg), ALPHABET, data_id)
+        self.fingerprint = data_fingerprint(asdict(model_cfg), config_identity(cfg), ALPHABET, data_id)
+        self.probe: list[Example] = []
+        self._losses: list[float] = []
 
     # -------------------------------------------------------------- checkpoints
     def _state(self) -> dict:
@@ -260,6 +284,26 @@ class Trainer:
         if ckpts or (self.out / "best.pt").exists():
             raise ValueError("Aucun checkpoint valide alors qu'un entraînement existe : s'arrêter et le signaler")
         return False
+
+    def start_from(self, model_file: Path) -> None:
+        """Départ depuis les poids d'un modèle exporté (model.pt + config.json), avant tout pas d'entraînement."""
+        model_file = Path(model_file)
+        if self.step or self.resumed or any(self.out.glob("ckpt_*.pt")) or (self.out / "best.pt").exists():
+            raise RuntimeError("start_from seulement au tout début d'un entraînement (aucun checkpoint ici)")
+        if not self.cfg.init_sha256:
+            raise ValueError("init_sha256 absent de la configuration : modèle de départ non vérifiable")
+        digest = file_sha256(model_file)
+        if digest != self.cfg.init_sha256:
+            raise ValueError(f"{model_file.name} : SHA-256 {digest[:12]}… différent de celui attendu")
+        meta = json.loads((model_file.parent / "config.json").read_text(encoding="utf-8"))
+        if meta["alphabet"] != ALPHABET or meta["config"] != asdict(self.model.cfg):
+            raise ValueError("Le modèle de départ n'a pas la même architecture ou le même alphabet")
+        state = torch.load(model_file, map_location="cpu", weights_only=True)
+        if not all(torch.isfinite(p).all() for p in state.values() if p.is_floating_point()):
+            raise NonFinite("le modèle de départ contient des valeurs non finies")
+        self.model.load_state_dict(state)
+        self.journal(event="depart", modele=str(model_file), sha256=digest, val_wer_depart=meta.get("val_wer"))
+        self.log(f"départ depuis {model_file} (SHA-256 {digest[:12]}…, WER de validation {meta.get('val_wer')})")
 
     def journal(self, **entry) -> None:
         with (self.out / "journal_entrainement.jsonl").open("a", encoding="utf-8") as f:
@@ -318,8 +362,15 @@ class Trainer:
                 "sorties_vides": sum(not r["prediction"] for r in rows), "phrases": rows}
 
     # -------------------------------------------------------------- boucle
+    def vary(self, examples: list[Example]) -> list[Example]:
+        """Variantes d'enregistrement, identiques pour un même (graine, pas, rang) : la reprise reste exacte."""
+        if not self.cfg.wave_augment:
+            return examples
+        return [(augment_wave(a, np.random.default_rng([self.cfg.seed, self.step, k]), WaveAugment()), t)
+                for k, (a, t) in enumerate(examples)]
+
     def train_step(self, examples: list[Example], lr: float) -> float:
-        wav, lengths, targets, target_lengths = collate_audio(examples, self.device)
+        wav, lengths, targets, target_lengths = collate_audio(self.vary(examples), self.device)
         with torch.autocast(self.device.split(":")[0], enabled=self.device.startswith("cuda")):
             lp, out_len = self.model(wav, lengths, augment=self.cfg.augment)
         loss = self.ctc(lp, targets, out_len, target_lengths)
@@ -341,8 +392,14 @@ class Trainer:
         return value
 
     def fit(self, train: Sequence[Example], val, durations: Sequence[float] | None = None,
-            clock: GPUClock | None = None, reserve_h: float = 0.2) -> dict:
-        """`train` peut être paresseux (décodage à l'accès) : fournir alors `durations` (métadonnées)."""
+            clock: GPUClock | None = None, reserve_h: float = 0.2, probe: Sequence[Example] = ()) -> dict:
+        """`train` peut être paresseux (décodage à l'accès) : fournir alors `durations` (métadonnées).
+
+        `probe` : quelques phrases d'entraînement (sans variation) mesurées à chaque validation, jamais utilisées pour
+        choisir le meilleur modèle. Un grand écart probe / validation signale du sur-apprentissage ; deux WER hauts
+        et proches, du sous-apprentissage.
+        """
+        self.probe = list(probe)
         if (self.out / TEST_LOCK).exists():             # test ouvert : relecture du résultat seulement, aucun pas
             end = self.out / "fin.json"
             if end.exists() and self.resumed:
@@ -379,6 +436,12 @@ class Trainer:
             loss = self.train_step([train[i] for i in batches[self.pos]], learning_rate(self.step, total, self.cfg.lr,
                                                                                     schedule=self.cfg.schedule))
             self.step, self.pos = self.step + 1, self.pos + 1
+            self._losses.append(loss)
+            if self.step % self.cfg.log_loss_every == 0:
+                self.journal(event="perte", perte=round(sum(self._losses) / len(self._losses), 4),
+                             lr=learning_rate(self.step - 1, total, self.cfg.lr, schedule=self.cfg.schedule),
+                             epoque=self.epoch)
+                self._losses = []
             if clock:
                 clock.tick()
                 self.recorded_hours = clock.hours
@@ -410,15 +473,33 @@ class Trainer:
         write_json(self.out / "fin.json", r)
         return r
 
+    def selection(self, r: dict) -> tuple[float, float]:
+        """(WER, CER) qui décident du meilleur modèle : moyenne des jeux de `select_on`, ou de tous."""
+        if not self.cfg.select_on:
+            return r["wer"], r["cer"]                   # comportement d'origine : moyenne de tous les jeux
+        names = list(self.cfg.select_on)
+        missing = [n for n in names if n not in r["jeux"]]
+        if missing:
+            raise ValueError(f"select_on : jeux de validation absents {missing}")
+        return (sum(r["jeux"][n]["wer"] for n in names) / len(names),
+                sum(r["jeux"][n]["cer"] for n in names) / len(names))
+
     def _eval_and_keep_best(self, val: dict) -> dict:
         r = self.evaluate(val)
-        self.journal(event="evaluation", wer=round(r["wer"], 4), cer=round(r["cer"], 4), jeux=r["jeux"])
+        wer, cer = self.selection(r)
+        extra = {}
+        if self.probe:
+            p = self.evaluate({"entrainement": self.probe})["jeux"]["entrainement"]
+            extra["entrainement"] = {"wer": round(p["wer"], 4), "cer": round(p["cer"], 4)}
+        self.journal(event="evaluation", wer=round(wer, 4), cer=round(cer, 4), wer_tous=round(r["wer"], 4),
+                     jeux=r["jeux"], **extra)
         self.log("validation : " + "  ".join(f"{k} WER {v['wer']:.3f}" for k, v in r["jeux"].items())
-                 + f"  moyenne {r['wer']:.3f}")
-        if r["wer"] < self.best_wer:
+                 + f"  sélection {wer:.3f}"
+                 + (f"  | entraînement WER {extra['entrainement']['wer']:.3f}" if extra else ""))
+        if wer < self.best_wer:
             self._check_weights()
-            self.best_wer = r["wer"]
-            meta = {"step": self.step, "val_wer": r["wer"], "val_cer": r["cer"],
+            self.best_wer = wer
+            meta = {"step": self.step, "val_wer": wer, "val_cer": cer, "select_on": list(self.cfg.select_on),
                     "val_jeux": {k: v["wer"] for k, v in r["jeux"].items()}, "fingerprint": self.fingerprint}
             save_verified(self.out / "best.pt", {"model": self.model.state_dict(),
                                                  "config": asdict(self.model.cfg), "alphabet": ALPHABET}, meta)

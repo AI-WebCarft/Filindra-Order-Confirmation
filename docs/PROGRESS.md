@@ -75,6 +75,17 @@ Reste à faire (votre intervention) :
 3. Rédaction de `test_humain.jsonl` (~300 phrases) par des membres qui n'ont pas lu les gabarits.
 4. Enregistrements de l'équipe (≥ 4 voix, consentement signé).
 
+- **Diagnostic du STT scratch, 21/12/2026** (`docs/DIAGNOSTIC_STT_SCRATCH.md`).
+  - L'intégration est correcte. Le modèle est faible dès sa propre validation (WER 0,62) : 58,5 h de livres lus, aucune phrase de moins de 3 s, aucune variation d'enregistrement.
+  - Corrections préparées, testées sur CPU, **non exécutées sur Colab** :
+    - variations d'enregistrement (`training/stt_augment.py`) ;
+    - journal de la perte et du WER d'entraînement ;
+    - départ depuis le modèle actuel, vérifié par SHA-256 ;
+    - choix du meilleur modèle sur les validations proches d'un appel ;
+    - Common Voice FR et phrases du domaine, avec exclusion du banc (`data_prep/stt_data.py`) ;
+    - notebooks `03b_stt_common_voice.ipynb` et `04b_stt_scratch_v2.ipynb`.
+  - Exécution : guide Colab, § 3 ter. Chaque étape demande un accord.
+
 ## Détail de l'étape 6 (NLU from scratch, configuration B)
 - `nlu/scratch_model.py` : Transformer encodeur **joint** (intention via [CLS] + étiquettes BIO par jeton), plongement de mots + CNN de caractères (mots jamais vus). 3 couches, d=160, **0,94 M paramètres**, poids initialisés aléatoirement. Ce n'est pas un modèle génératif (§2.7).
 - `nlu/scratch_nlu.py` : branché dans le registre. Les segments sont convertis en valeurs canoniques par des règles Python (`slot_normalize.py`), et le champ est déduit de la valeur s'il n'est pas nommé.

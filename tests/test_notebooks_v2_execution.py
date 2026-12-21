@@ -422,3 +422,162 @@ def test_04b_cut_then_resume_never_restarts_from_the_old_model(nb04b):
     ck = nb04b.drive.root / "checkpoints" / "stt_scratch_v2"
     assert ns["trainer"].resumed and ns["result"]["raison"] == "termine"
     assert [e["event"] for e in journal(ck)].count("depart") == 1
+
+
+# ====================================================================== Kaggle : variante du 04b et transfert
+def nb_cells(name, repl, before=()):
+    """Cellules de code ; `before` s'applique d'abord, puis les commandes « ! » (même indentées) deviennent `pass`."""
+    out = []
+    for c in json.loads((ROOT / "notebooks" / name).read_text(encoding="utf-8"))["cells"]:
+        if c["cell_type"] != "code":
+            continue
+        src = "".join(c["source"])
+        for a, b in before:
+            src = src.replace(a, b)
+        src = "".join(x[:len(x) - len(x.lstrip())] + "pass\n" if x.lstrip().startswith("!") else x
+                      for x in src.splitlines(keepends=True))
+        for a, b in repl:
+            src = src.replace(a, b)
+        out.append(src)
+    return out
+
+
+def snapshot(root):
+    return {p.relative_to(root).as_posix(): p.read_bytes() for p in root.rglob("*") if p.is_file()}
+
+
+@pytest.fixture
+def nb04k_kaggle(colab, drive, tmp_path):
+    local, vs, working = tmp_path / "work", tmp_path / "vs", tmp_path / "working"
+    sha = export_v1(drive.root)
+    add_cv(drive.root, tmp_path)
+    add_domain(drive.root, DOMAIN)
+    (drive.root / "checkpoints").mkdir()
+    (drive.root / "checkpoints" / "gpu_stt_v2.json").write_text(
+        json.dumps({"secondes": 144.0, "ouvert": False, "plafond_h": 1.0}), encoding="utf-8")
+    cells = nb_cells("04b_stt_scratch_v2_kaggle.ipynb",
+                     [("/kaggle/input", (tmp_path / "MyDrive").as_posix()), ("/kaggle/working", working.as_posix()),
+                      ("/tmp/work", local.as_posix()), ("/tmp/vs", vs.as_posix())])
+    base = [("assert DEVICE ==", "assert True or DEVICE =="), ("STTConfig()", TINY),
+            ("v = D.load_validation()", "v = {'mls_dev': ['dev_0', 'dev_1', 'dev_2'], 'fleurs_validation': 5}\n"
+             "D.COUNTS = {'train': 5, 'validation': 5, 'test': 5}"),
+            ("M0_MAX_WER = 0.3", "M0_MAX_WER = 99"), ("max_epochs=300", "max_epochs=2"),
+            ("batch_seconds=160, max_epochs=20", "batch_seconds=8, max_epochs=4"),
+            ("62f8c94de45ab4014c8396c7f05b5f0802daed9cac0340ede9a0a0fef70c0270", sha),
+            ("GPU_APPROUVE = False", "GPU_APPROUVE = True"), ("HOURS_BUDGET = None", "HOURS_BUDGET = 10.0"),
+            ('ETAPE = "essai"  ', 'ETAPE = "entrainement"  ')]
+
+    def run(**k):
+        import shutil
+        shutil.rmtree(local, ignore_errors=True)
+        return execute(cells, base, **k)
+    return types.SimpleNamespace(run=run, source=drive.root, working=working / "VoiceSecretary")
+
+
+def test_04b_kaggle_trains_into_working_and_never_writes_the_inputs(nb04k_kaggle):
+    before = snapshot(nb04k_kaggle.source)
+    ns = nb04k_kaggle.run()
+    out = nb04k_kaggle.working
+    assert ns["result"]["raison"] == "termine"
+    assert ns["SELECT_ON"] == ("fleurs_validation", "cv_dev", "domaine")       # mêmes données que sur Colab
+    assert snapshot(nb04k_kaggle.source) == before                             # entrées jamais modifiées
+    assert (out / "models/stt_scratch_v2/model.pt").exists() and not (out / "models/stt_scratch").exists()
+    assert not (out / "data").exists()                                          # données lues sur place, pas copiées
+    assert json.loads((out / "checkpoints/gpu_stt_v2.json").read_text(encoding="utf-8"))["secondes"] >= 144.0
+    assert journal(out / "checkpoints/stt_scratch_v2")[0]["val_wer_depart"] == 0.62
+    again = nb04k_kaggle.run()                                                  # relancé : reprise, pas de redémarrage
+    assert again["trainer"].resumed and again["result"]["step"] == ns["result"]["step"]
+
+
+def test_04b_kaggle_needs_the_dataset(nb04k_kaggle):
+    import shutil
+    shutil.rmtree(nb04k_kaggle.source / "manifests")
+    with pytest.raises(AssertionError, match="Add Input"):
+        nb04k_kaggle.run()
+
+
+def test_04b_kaggle_cells_are_the_colab_cells_with_other_paths():
+    colab_nb = [c for c in json.loads((ROOT / "notebooks/04b_stt_scratch_v2.ipynb").read_text("utf-8"))["cells"]]
+    kaggle_nb = [c for c in json.loads((ROOT / "notebooks/04b_stt_scratch_v2_kaggle.ipynb").read_text("utf-8"))["cells"]]
+    assert len(colab_nb) == len(kaggle_nb)
+    for a, b in list(zip(colab_nb, kaggle_nb))[2:]:
+        sa, sb = "".join(a["source"]), "".join(b["source"])
+        for x, y in (('DRIVE / "data" / ', "DONNEES / "), ('DRIVE / "models" / "stt_scratch"', 'SOURCE / "models" / "stt_scratch"'),
+                     ("/content/vs", "/tmp/vs"), ("Exécution > Modifier le type d'exécution", "Settings > Accelerator > GPU T4")):
+            sa = sa.replace(x, y)
+        assert sa == sb
+
+
+@pytest.fixture
+def transfert(colab, drive, tmp_path, monkeypatch):
+    import builtins, getpass
+    local, working = tmp_path / "work", tmp_path / "kaggle_out"
+    sha = export_v1(drive.root)
+    add_cv(drive.root, tmp_path)
+    add_domain(drive.root, DOMAIN)
+    (drive.root / "checkpoints/stt_scratch").mkdir(parents=True)
+    (drive.root / "checkpoints/stt_scratch/ckpt_v1.pt").write_bytes(b"v1")      # checkpoints du premier modèle
+    (drive.root / "checkpoints/stt_scratch_v2").mkdir()
+    (drive.root / "checkpoints/stt_scratch_v2/m0.json").write_text('{"essai": "colab"}', encoding="utf-8")
+    monkeypatch.setattr(builtins, "input", lambda prompt: "moi")
+    monkeypatch.setattr(getpass, "getpass", lambda prompt: "CLE-KAGGLE-SECRETE")
+    monkeypatch.delenv("KAGGLE_KEY", raising=False)
+    monkeypatch.delenv("KAGGLE_USERNAME", raising=False)
+    cells = nb_cells("04k_transfert_kaggle.ipynb",
+                     [("/content/drive/MyDrive", drive.root.parent.as_posix()), ("/content/work", local.as_posix())],
+                     before=[('!kaggle kernels output "{KERNEL}" -p "{SORTIE}"',
+                              f'shutil.copytree(Path("{working.as_posix()}"), SORTIE / "VoiceSecretary")')])
+    return types.SimpleNamespace(cells=cells, sha=sha, root=drive.root, local=local, working=working)
+
+
+def test_04k_packs_only_what_04b_needs(transfert):
+    execute(transfert.cells, [("ENVOYER = False", "ENVOYER = True"),
+                              ("62f8c94de45ab4014c8396c7f05b5f0802daed9cac0340ede9a0a0fef70c0270", transfert.sha)])
+    import zipfile
+    pack = transfert.local / "kaggle_dataset"
+    names = set(zipfile.ZipFile(pack / "VoiceSecretary.zip").namelist())
+    assert {"VoiceSecretary/models/stt_scratch/model.pt", "VoiceSecretary/data/common_voice_fr/manifest_parts.json",
+            "VoiceSecretary/data/domaine/manifest.csv", "VoiceSecretary/manifests/fleurs/fleurs_fr_fr.csv",
+            "VoiceSecretary/data/mls_plan_b/part-00.parquet",
+            "VoiceSecretary/checkpoints/stt_scratch_v2/m0.json"} <= names
+    assert not any(n.startswith("VoiceSecretary/checkpoints/stt_scratch/") for n in names)
+    meta = json.loads((pack / "dataset-metadata.json").read_text(encoding="utf-8"))
+    assert meta["id"] == "moi/voicesecretary-stt-v2"
+    assert not any(b"CLE-KAGGLE-SECRETE" in p.read_bytes() for p in transfert.local.rglob("*") if p.is_file())
+
+
+def test_04k_refuses_another_model(transfert):
+    with pytest.raises(AssertionError, match="pas le modèle attendu"):
+        execute(transfert.cells, [("ENVOYER = False", "ENVOYER = True")])
+
+
+def test_04k_brings_results_back_and_moves_old_ones_aside(transfert):
+    from voice_secretary.training.stt_train import file_sha256
+    out = transfert.working
+    (out / "models/stt_scratch_v2").mkdir(parents=True)
+    (out / "models/stt_scratch_v2/model.pt").write_bytes(b"poids v2")
+    (out / "models/stt_scratch_v2/config.json").write_text(
+        json.dumps({"model_sha256": file_sha256(out / "models/stt_scratch_v2/model.pt")}), encoding="utf-8")
+    (out / "checkpoints/stt_scratch_v2").mkdir(parents=True)
+    (out / "checkpoints/stt_scratch_v2/journal_entrainement.jsonl").write_text("{}\n", encoding="utf-8")
+    (out / "checkpoints/gpu_stt_v2.json").write_text('{"secondes": 20000}', encoding="utf-8")
+    v1 = snapshot(transfert.root / "models/stt_scratch")
+    execute(transfert.cells, [("RAPATRIER = False", "RAPATRIER = True"), ('KERNEL = ""', 'KERNEL = "moi/04b-kaggle"')])
+    root = transfert.root
+    assert (root / "models/stt_scratch_v2/model.pt").read_bytes() == b"poids v2"
+    assert (root / "checkpoints/stt_scratch_v2/journal_entrainement.jsonl").exists()
+    saved = list((root / "sauvegardes").glob("avant_kaggle_*/checkpoints/stt_scratch_v2/m0.json"))
+    assert len(saved) == 1 and json.loads(saved[0].read_text(encoding="utf-8")) == {"essai": "colab"}
+    assert snapshot(root / "models/stt_scratch") == v1                      # modèle actuel jamais touché
+    assert (root / "checkpoints/stt_scratch/ckpt_v1.pt").read_bytes() == b"v1"
+
+
+def test_04k_refuses_a_corrupted_v2_model(transfert):
+    out = transfert.working
+    (out / "models/stt_scratch_v2").mkdir(parents=True)
+    (out / "models/stt_scratch_v2/model.pt").write_bytes(b"poids v2")
+    (out / "models/stt_scratch_v2/config.json").write_text(json.dumps({"model_sha256": "0" * 64}), encoding="utf-8")
+    with pytest.raises(AssertionError, match="corrompu"):
+        execute(transfert.cells, [("RAPATRIER = False", "RAPATRIER = True"),
+                                  ('KERNEL = ""', 'KERNEL = "moi/04b-kaggle"')])
+    assert not (transfert.root / "models/stt_scratch_v2").exists()

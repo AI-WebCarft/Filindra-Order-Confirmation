@@ -1087,11 +1087,210 @@ else:
 ]
 
 
+# ====================================================================== Kaggle (variante du 04b + transfert)
+KAGGLE_DATASET = "voicesecretary-stt-v2"
+
+KAGGLE_SETUP = r'''
+# --- Configuration Kaggle ---------------------------------------------------------------
+# Entrées (lecture seule) : le dataset Kaggle privé du projet, ajouté avec « Add Input ».
+# Sorties : /kaggle/working/VoiceSecretary, conservées avec la version du notebook (« Save Version »).
+import os, shutil, json, hashlib, time
+from pathlib import Path
+INPUT = Path("/kaggle/input")
+trouves = sorted(INPUT.glob("**/VoiceSecretary/manifests"))
+assert len(trouves) == 1, f"Ajouter le dataset Kaggle du projet (« Add Input ») : dossiers VoiceSecretary trouvés {trouves}"
+SOURCE = trouves[0].parent                       # données, manifests et modèle actuel : jamais modifiés
+DONNEES = SOURCE / "data"
+DRIVE = Path("/kaggle/working/VoiceSecretary")   # même rôle que le dossier Drive du notebook Colab
+MANIFESTS = DRIVE / "manifests"
+LOCAL = Path("/tmp/work")                        # disque temporaire de la session
+LOCAL.mkdir(parents=True, exist_ok=True)
+for rel in ("manifests", "checkpoints/stt_scratch_v2", "checkpoints/gpu_stt_v2.json"):   # état de l'essai Colab
+    src, dst = SOURCE / rel, DRIVE / rel
+    if src.exists() and not dst.exists():
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        (shutil.copytree if src.is_dir() else shutil.copy2)(src, dst)
+assert MANIFESTS.exists(), f"manifests absent du dataset Kaggle ({SOURCE})"
+
+def drive_usage_gb(path=DRIVE):
+    return sum(f.stat().st_size for f in path.rglob("*") if f.is_file()) / 1e9
+
+def sha256(path, chunk=1 << 20):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        while (b := f.read(chunk)):
+            h.update(b)
+    return h.hexdigest()
+
+print("Entrées :", SOURCE)
+print(f"Sorties : {DRIVE} ({drive_usage_gb():.2f} Go)")
+!df -h /kaggle/working | tail -1
+'''
+
+KAGGLE_SUBS = [
+    ('MLS, MLS_MAN = DRIVE / "data" / "mls_plan_b"', 'MLS, MLS_MAN = DONNEES / "mls_plan_b"'),
+    ('CV = DRIVE / "data" / "common_voice_fr"', 'CV = DONNEES / "common_voice_fr"'),
+    ('DOMAINE = DRIVE / "data" / "domaine"', 'DOMAINE = DONNEES / "domaine"'),
+    ('REPRENDRE_DE = DRIVE / "models" / "stt_scratch"', 'REPRENDRE_DE = SOURCE / "models" / "stt_scratch"'),
+    ("Path('/content/vs')", "Path('/tmp/vs')"),
+    ("sys.path.insert(0, '/content/vs')", "sys.path.insert(0, '/tmp/vs')"),
+    ('"Activer un GPU : Exécution > Modifier le type d\'exécution"', '"Activer un GPU : Settings > Accelerator > GPU T4"'),
+]
+
+
+def kaggle_variant(cells: list[dict], subs: list[tuple[str, str]]) -> list[dict]:
+    """Mêmes cellules, seuls les chemins changent ; chaque remplacement doit s'appliquer."""
+    used, out = {a: 0 for a, _ in subs}, []
+    for c in cells:
+        if c["cell_type"] != "code":
+            out.append(c)
+            continue
+        src = "".join(c["source"])
+        for a, b in subs:
+            used[a] += src.count(a)
+            src = src.replace(a, b)
+        out.append(code(src))
+    missing = [a for a, n in used.items() if not n]
+    assert not missing, f"Remplacements Kaggle sans effet : {missing}"
+    return out
+
+
+NB04B_KAGGLE = [
+    md(r'''
+# 04b (Kaggle) – Réentraînement du STT « from scratch » à partir du modèle actuel
+
+**⚠️ Seuil d'approbation** : entraînement GPU, **même budget** que la version Colab (`gpu_stt_v2.json`, repris de l'essai). Par défaut, « Tout exécuter » **s'arrête à la première cellule de configuration**.
+
+Même notebook que `04b_stt_scratch_v2.ipynb` (cellules identiques, générées par `tools/make_notebooks.py`) ; **seuls les chemins changent** :
+- **entrées en lecture seule** : le dataset Kaggle privé du projet (`manifests`, `data/mls_plan_b`, `data/common_voice_fr`, `models/stt_scratch`, état de l'essai), préparé par `04k_transfert_kaggle.ipynb` ;
+- **sorties** : `/kaggle/working/VoiceSecretary` (`checkpoints/stt_scratch_v2`, `models/stt_scratch_v2`), à rapatrier sur Drive avec le même notebook de transfert.
+
+Réglages Kaggle avant de lancer :
+- **Accelerator : GPU T4** (la vitesse mesurée sur Colab, aussi sur T4, est alors réutilisée ; sur un autre GPU elle est remesurée automatiquement) ;
+- **Internet : activé** (FLEURS est téléchargé depuis Hugging Face, révision fixée) ;
+- lancer avec **Save Version → Save & Run All (Commit)** : l'exécution continue sans navigateur ouvert (12 h au plus) et les sorties sont conservées.
+'''),
+    code(KAGGLE_SETUP),
+    *kaggle_variant(NB04B[2:], KAGGLE_SUBS),
+]
+
+NB04K = [
+    md(r'''
+# 04k – Transfert Drive ↔ Kaggle pour le réentraînement (Colab **sans GPU**)
+
+**⚠️ Seuil d'approbation** : envoi des données du projet vers un dataset **privé** du compte Kaggle de l'équipe, puis retour des résultats. Aucun GPU, aucun entraînement.
+
+- **A. Envoyer** (`ENVOYER = True`) : vérifie puis emballe dans un seul zip `manifests`, `data/mls_plan_b`, `data/common_voice_fr`, `models/stt_scratch` (SHA-256 vérifié), l'état de l'essai (`checkpoints/stt_scratch_v2`, `gpu_stt_v2.json`) et `data/domaine` s'il existe, puis crée le dataset Kaggle privé `voicesecretary-stt-v2`. Les checkpoints du premier modèle ne sont pas envoyés.
+- **B. Rapatrier** (`RAPATRIER = True`, après l'exécution Kaggle) : télécharge les sorties de la version Kaggle et les copie sur Drive (`models/stt_scratch_v2`, `checkpoints/stt_scratch_v2`, `gpu_stt_v2.json`). Ce qui existait déjà est **déplacé** dans `sauvegardes/avant_kaggle_…`, jamais supprimé. `models/stt_scratch` n'est jamais touché.
+- **Clé API Kaggle** : saisie masquée (`getpass`), gardée en mémoire pour la session, jamais écrite (ni `kaggle.json`, ni le notebook).
+'''),
+    code(COMMON_SETUP),
+    code(r'''
+ENVOYER = False              # A : Drive → dataset Kaggle privé
+RAPATRIER = False            # B : sorties Kaggle → Drive (après « Save & Run All » sur Kaggle)
+NOUVELLE_VERSION = False     # A : True si le dataset existe déjà (nouvelle version au lieu d'une création)
+KERNEL = ""                  # B : fin de l'adresse du notebook Kaggle, par exemple "mon-nom/04b-kaggle"
+INIT_SHA = "62f8c94de45ab4014c8396c7f05b5f0802daed9cac0340ede9a0a0fef70c0270"   # modèle actuel (models/stt_scratch)
+DATASET = "voicesecretary-stt-v2"
+assert ENVOYER or RAPATRIER, "Choisir ENVOYER ou RAPATRIER"
+!pip -q install kaggle
+'''),
+    code(r'''
+# Identifiants Kaggle : la clé est saisie masquée et n'est écrite nulle part.
+from getpass import getpass
+KAGGLE_USER = input("Nom d'utilisateur Kaggle : ").strip()
+os.environ["KAGGLE_USERNAME"] = KAGGLE_USER
+os.environ["KAGGLE_KEY"] = getpass("Clé API Kaggle (saisie masquée) : ").strip()
+assert KAGGLE_USER and os.environ["KAGGLE_KEY"], "Identifiants Kaggle incomplets"
+print("Identifiants reçus pour", KAGGLE_USER)
+'''),
+    md("## A. Envoyer les données vers un dataset Kaggle privé"),
+    code(r'''
+import zipfile
+OBLIGATOIRE = ["manifests", "data/mls_plan_b", "data/common_voice_fr", "models/stt_scratch"]
+FACULTATIF = ["data/domaine", "checkpoints/stt_scratch_v2", "checkpoints/gpu_stt_v2.json"]
+PAQUET = LOCAL / "kaggle_dataset"
+
+def fichiers(rel):
+    p = DRIVE / rel
+    return [p] if p.is_file() else sorted(f for f in p.rglob("*") if f.is_file())
+
+if not ENVOYER:
+    print("A non demandé (ENVOYER = False).")
+else:
+    manque = [r for r in OBLIGATOIRE if not (DRIVE / r).exists()]
+    assert not manque, f"Absents de Drive : {manque}"
+    modele = DRIVE / "models" / "stt_scratch"
+    cfg = json.loads((modele / "config.json").read_text(encoding="utf-8"))
+    assert sha256(modele / "model.pt") == cfg["model_sha256"] == INIT_SHA, "models/stt_scratch n'est pas le modèle attendu"
+    cv = json.loads((DRIVE / "data/common_voice_fr/manifest_parts.json").read_text(encoding="utf-8"))
+    for split in ("train", "dev"):
+        for m in cv[split]:
+            p = DRIVE / "data/common_voice_fr" / split / m["fichier"]
+            assert p.exists() and p.stat().st_size == int(m["octets"]), f"{p} absente ou incomplète"
+    choisis = OBLIGATOIRE + [r for r in FACULTATIF if (DRIVE / r).exists()]
+    liste = [f for r in choisis for f in fichiers(r)]
+    total = sum(f.stat().st_size for f in liste)
+    print(f"{len(liste)} fichiers, {total / 1e9:.2f} Go :", choisis)
+    assert shutil.disk_usage(LOCAL).free > total * 1.2, "Espace disque insuffisant sur Colab"
+    shutil.rmtree(PAQUET, ignore_errors=True)
+    PAQUET.mkdir(parents=True)
+    with zipfile.ZipFile(PAQUET / "VoiceSecretary.zip", "w", zipfile.ZIP_STORED) as z:   # parquet/mp3 déjà compressés
+        for f in liste:
+            z.write(f, "VoiceSecretary/" + f.relative_to(DRIVE).as_posix())
+    with zipfile.ZipFile(PAQUET / "VoiceSecretary.zip") as z:
+        assert z.testzip() is None and len(z.namelist()) == len(liste), "Zip incomplet"
+    (PAQUET / "dataset-metadata.json").write_text(json.dumps(
+        {"title": DATASET, "id": f"{KAGGLE_USER}/{DATASET}", "licenses": [{"name": "other"}]}), encoding="utf-8")
+    print(f"Zip prêt : {(PAQUET / 'VoiceSecretary.zip').stat().st_size / 1e9:.2f} Go. Envoi vers Kaggle (privé)…")
+    if NOUVELLE_VERSION:
+        !kaggle datasets version -p "{PAQUET}" -m "04b : données du réentraînement" -r skip
+    else:
+        !kaggle datasets create -p "{PAQUET}" -r skip
+    print("Vérifier sur kaggle.com/datasets (onglet Your Work) que le dataset est bien privé et que le traitement est terminé.")
+'''),
+    md("## B. Rapatrier les sorties de la version Kaggle sur Drive"),
+    code(r'''
+A_RAPATRIER = ["models/stt_scratch_v2", "checkpoints/stt_scratch_v2", "checkpoints/gpu_stt_v2.json"]
+SORTIE = LOCAL / "kaggle_sortie"
+if not RAPATRIER:
+    print("B non demandé (RAPATRIER = False).")
+else:
+    assert KERNEL.count("/") == 1, 'Renseigner KERNEL, par exemple "mon-nom/04b-kaggle"'
+    shutil.rmtree(SORTIE, ignore_errors=True)
+    SORTIE.mkdir(parents=True)
+    !kaggle kernels output "{KERNEL}" -p "{SORTIE}"
+    racines = sorted(SORTIE.glob("**/VoiceSecretary"))
+    assert len(racines) == 1, f"Sorties Kaggle introuvables ou ambiguës : {racines}"
+    recu = racines[0]
+    presents = [r for r in A_RAPATRIER if (recu / r).exists()]
+    assert presents, "Aucune sortie d'entraînement dans la version Kaggle"
+    v2 = recu / "models" / "stt_scratch_v2"
+    if v2.exists():
+        info = json.loads((v2 / "config.json").read_text(encoding="utf-8"))
+        assert "model_sha256" not in info or sha256(v2 / "model.pt") == info["model_sha256"], "model.pt v2 corrompu"
+    sauvegarde = DRIVE / "sauvegardes" / time.strftime("avant_kaggle_%Y%m%d_%H%M%S")
+    for rel in presents:
+        assert not rel.startswith("models/stt_scratch/"), rel
+        cible = DRIVE / rel
+        if cible.exists():                                   # déplacé, jamais supprimé
+            (sauvegarde / rel).parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(cible), str(sauvegarde / rel))
+        cible.parent.mkdir(parents=True, exist_ok=True)
+        (shutil.copytree if (recu / rel).is_dir() else shutil.copy2)(recu / rel, cible)
+        print("copié :", rel)
+    print("Ancien contenu déplacé dans :", sauvegarde if sauvegarde.exists() else "(rien à déplacer)")
+    print(f"Drive : {drive_usage_gb():.2f} Go")
+'''),
+]
+
+
 def main() -> None:
     NB_DIR.mkdir(exist_ok=True)
     for name, cells in (("03_stt_data_prep.ipynb", NB03), ("04_stt_scratch_train.ipynb", NB04),
                         ("05_tts_data_prep.ipynb", NB05), ("03b_stt_common_voice.ipynb", NB03B),
-                        ("04b_stt_scratch_v2.ipynb", NB04B)):
+                        ("04b_stt_scratch_v2.ipynb", NB04B),
+                        ("04b_stt_scratch_v2_kaggle.ipynb", NB04B_KAGGLE), ("04k_transfert_kaggle.ipynb", NB04K)):
         (NB_DIR / name).write_text(json.dumps(notebook(cells), ensure_ascii=False, indent=1) + "\n", encoding="utf-8",
                                    newline="\n")
         print("écrit :", NB_DIR / name)

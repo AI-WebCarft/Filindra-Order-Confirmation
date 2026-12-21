@@ -551,6 +551,8 @@ else:
     excluded |= {D.normalized(r["texte"]) for r in dev}
     train = D.select_common_voice(D.read_tsv(tsv / "train.tsv"), durations, excluded,
                                   minutes_per_speaker=MINUTES_PAR_LOCUTEUR, max_hours=HEURES_CV)
+    train, n_overlap = D.drop_overlap(train, {"cv_dev": dev})         # aucune suite de 8 mots partagée avec cv_dev
+    print(f"Écartés de train (recoupent cv_dev) : {n_overlap}")
     assert not {r["locuteur"] for r in train} & {r["locuteur"] for r in dev}, "Une voix à la fois en train et en dev"
     clips = LOCAL / "cv_clips"
     D.extract_clips(ARCH, {r["path"] for r in train + dev}, clips)
@@ -593,7 +595,7 @@ Pourquoi (diagnostic du 21/12/2026) :
 Ce qui change par rapport au notebook 04 :
 - **Départ depuis le modèle actuel** (`models/stt_scratch`, appris de zéro), vérifié par SHA-256. Aucun poids extérieur au projet.
 - **Données** : MLS + FLEURS + **Common Voice FR** (notebook 03b), plus des **phrases du domaine** si l'équipe en a enregistré avec consentement (`data/domaine/manifest.csv`). Les phrases et les voix du banc de 36 ne sont **jamais** apprises.
-- **Variations d'enregistrement** à chaque lot (`stt_augment`) : vitesse, gain, bruit, réverbération, bande passante, silences.
+- **Variations d'enregistrement** à chaque lot (`stt_augment`) : vitesse, gain, bruit, réverbération, bande passante, silences. Les lots suivants sont préparés dans `WORKERS` fils pendant que le GPU calcule ; la vitesse mesurée à l'essai inclut ce coût.
 - **Choix du meilleur modèle** sur les validations les plus proches d'un appel (FLEURS, `cv_dev`, `domaine`). MLS dev reste mesuré.
 - **Journal** : perte d'entraînement et WER sur 200 phrases d'entraînement à chaque validation, pour distinguer sous-apprentissage et sur-apprentissage.
 - **Sorties séparées** : `checkpoints/stt_scratch_v2`, `models/stt_scratch_v2`. Le premier modèle et ses checkpoints ne sont jamais modifiés.
@@ -665,7 +667,9 @@ if (DOMAINE / "manifest.csv").exists():
 BANC = D.bench_texts()
 before = len(train_rows)
 train_rows = [r for r in D.clean_train(train_rows) if D.normalized(r["texte"]) not in BANC]
-D.check_no_leak(train_rows, val_rows)
+train_rows, n_overlap = D.drop_overlap(train_rows, val_rows)   # audit R2/R3 : une source peut recouper une autre
+print(f"Écartés de train car recoupant une validation : {n_overlap}")
+D.check_no_leak(train_rows, val_rows)                         # contrôle final, inchangé
 SELECT_ON = tuple(k for k in val_rows if k != "mls_dev")       # validations les plus proches d'un appel
 train = dataset(train_rows)
 val = {k: (lambda ds: [ds[i] for i in range(len(ds))])(dataset(rows)) for k, rows in val_rows.items()}
@@ -708,6 +712,7 @@ REPRENDRE_DE = DRIVE / "models" / "stt_scratch"          # modèle actuel, appri
 INIT_SHA = "62f8c94de45ab4014c8396c7f05b5f0802daed9cac0340ede9a0a0fef70c0270"   # model_sha256 de son config.json
 BASE = TrainConfig(lr=5e-4, batch_seconds=160, max_epochs=20, wave_augment=True, init_sha256=INIT_SHA,
                    select_on=SELECT_ON)
+WORKERS = min(4, max(1, (os.cpu_count() or 2) - 1))    # fils qui préparent les lots (Colab : 2 cœurs → 1)
 GPU = torch.cuda.get_device_name() if DEVICE == "cuda" else "cpu"
 plan_file, speed_file = CKPT / "plan.json", CKPT / "vitesse.json"
 
@@ -720,7 +725,8 @@ if not plan_file.exists() and not measured():
     for name in ("vitesse", "reprise"):
         shutil.rmtree(LOCAL / name, ignore_errors=True)
     with clock:
-        step_s, eval_s = measure_speed(train, train.durations, val, STTConfig(), BASE, DEVICE, LOCAL / "vitesse", clock)
+        step_s, eval_s = measure_speed(train, train.durations, val, STTConfig(), BASE, DEVICE, LOCAL / "vitesse", clock,
+                                       workers=WORKERS)
         pairs = check_resume(train, train.durations, STTConfig(), BASE, DEVICE, LOCAL / "reprise", clock)
     write_json(speed_file, {"data_id": DATA_ID, "gpu": GPU, "s_par_pas": step_s, "s_par_validation": eval_s,
                             "pas_par_epoque": len(epoch_batches(train.durations, BASE, 0)), "pertes_reprise": pairs,
@@ -749,7 +755,8 @@ print(plan, f"→ {plan['max_steps'] / plan['pas_par_epoque']:.1f} époques")
 '''),
     md("## 4. Réentraînement (départ depuis le modèle actuel, reprenable, budget plafonné)"),
     code(r'''
-trainer = Trainer(CKPT, STTConfig(), replace(BASE, max_steps=plan["max_steps"]), device=DEVICE, data_id=DATA_ID)
+trainer = Trainer(CKPT, STTConfig(), replace(BASE, max_steps=plan["max_steps"]), device=DEVICE, data_id=DATA_ID,
+                  workers=WORKERS)
 if not trainer.resume():
     trainer.start_from(REPRENDRE_DE / "model.pt")
 with clock:

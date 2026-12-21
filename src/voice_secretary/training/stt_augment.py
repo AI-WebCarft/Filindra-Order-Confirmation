@@ -55,13 +55,15 @@ def colored_noise(n: int, rng: np.random.Generator) -> np.ndarray:
         f0 = rng.choice([50.0, 60.0])
         return sum(np.sin(2 * np.pi * f0 * k * t + rng.uniform(0, 6.3)) / k for k in (1, 2, 3)).astype(np.float32) \
             + 0.1 * rng.standard_normal(n).astype(np.float32)
-    white = rng.standard_normal(n)
     if kind == 0:
-        return white.astype(np.float32)
-    spec = np.fft.rfft(white)
-    f = np.maximum(np.fft.rfftfreq(n, 1 / SR), 20.0)
+        return rng.standard_normal(n, dtype=np.float32)
+    from scipy import fft
+
+    m = fft.next_fast_len(n, real=True)                             # FFT rapide puis découpe (audit du 21/12 : 40 ms
+    spec = fft.rfft(rng.standard_normal(m, dtype=np.float32))       # par clip sur une longueur quelconque)
+    f = np.maximum(np.fft.rfftfreq(m, 1 / SR), 20.0).astype(np.float32)
     spec /= np.sqrt(f) if kind == 1 else f                          # rose : 1/f en puissance ; brun : 1/f²
-    return np.fft.irfft(spec, n).astype(np.float32)
+    return fft.irfft(spec, m)[:n].astype(np.float32)
 
 
 def add_noise(x: np.ndarray, snr_db: float, rng: np.random.Generator) -> np.ndarray:

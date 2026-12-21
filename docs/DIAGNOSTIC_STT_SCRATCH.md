@@ -182,3 +182,13 @@ données et de l'entraînement.
 - Tests :
   - `tests/test_stt_retrain_data.py` ;
   - `tests/test_stt_retrain.py` et `tests/test_notebooks_v2_execution.py`, qui exécutent les vraies cellules sur CPU (`RUN_CPU_TRAIN=1`).
+
+### Corrections après l'audit du commit 8657596 (21/12/2026, aucun entraînement lancé)
+
+| Risque | Constat | Correction |
+|---|---|---|
+| R1 – budget GPU | Variations : ≈ 0,9 s de CPU par lot sur le PC, faites avant chaque pas GPU, sans parallélisme. Le bruit coloré coûtait ≈ 40 ms par clip (FFT sur une longueur quelconque). | FFT sur une longueur rapide puis découpe : ≈ 6 ms par clip, ≈ 0,4 à 0,6 s par lot. Les lots suivants sont préparés dans des fils (`Trainer(workers=…)`, `WORKERS` dans le 04b) pendant que le GPU calcule ; `measure_speed` mesure avec les mêmes fils, donc le nombre de pas planifié tient compte du coût réel. Résultat identique, pas à pas, avec ou sans fils (testé, reprise comprise). |
+| R2 – arrêt possible du 04b | Une phrase de `cv_dev` pouvait recouper un texte de MLS ou FLEURS train, et `check_no_leak` arrêtait le notebook. | `drop_overlap` : toute phrase d'entraînement égale à un texte de validation, ou en partageant une suite de 8 mots, est retirée de l'entraînement (jamais de la validation). Appliqué dans le 03b (Common Voice train face à `cv_dev`) et dans le 04b (toutes les sources face à toutes les validations). `check_no_leak` reste le contrôle final. |
+| R3 – corpus du domaine | Une même phrase en `train` et en `validation` (voix différentes) faisait échouer `check_no_leak`. | `load_domain` retire de `train` les phrases de la validation du domaine. |
+
+La vitesse réelle sur Colab (2 cœurs, T4) reste à mesurer : c'est le rôle de l'étape d'essai du 04b.

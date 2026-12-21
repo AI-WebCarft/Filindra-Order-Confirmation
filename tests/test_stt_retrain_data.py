@@ -198,3 +198,38 @@ def test_domain_corpus_refusals(tmp_path, rows, message):
     with pytest.raises(ValueError, match=message):
         D.load_domain(domain(tmp_path, rows), {"L01"}, D.bench_texts())
 
+
+
+# ------------------------------------------------------------------ audit du 21/12 : recoupements entre sources (R2, R3)
+def row(i, texte):
+    return {"id": f"r{i}", "texte": texte, "audio": bytes([i])}
+
+
+def test_drop_overlap_removes_exact_and_shared_8_word_sequences():
+    long_val = "le colis est parti ce matin de notre entrepot de lyon pour vous"
+    train = [row(0, "Oui je confirme"),                                       # identique à une validation courte
+             row(1, "hier " + " ".join(long_val.split()[:9]) + " et demain"),  # partage 8 mots consécutifs
+             row(2, "le colis est arrivé"),                                    # moins de 8 mots en commun : gardé
+             row(3, "une phrase sans aucun rapport")]
+    kept, n = D.drop_overlap(train, {"cv_dev": [row(9, "oui, je confirme.")], "fleurs": [row(8, long_val)]})
+    assert [r["id"] for r in kept] == ["r2", "r3"] and n == 2
+    D.check_no_leak(kept, {"cv_dev": [row(9, "oui, je confirme.")], "fleurs": [row(8, long_val)]})
+
+
+def test_drop_overlap_lets_check_no_leak_pass_where_it_used_to_stop():
+    val = {"cv_dev": [row(9, "il faisait beau sur la colline quand les enfants sont rentrés de l'école")]}
+    train = [row(0, "ce jour là il faisait beau sur la colline quand les enfants sont rentrés tard"), row(1, "bonjour")]
+    with pytest.raises(ValueError, match="recoupant"):
+        D.check_no_leak(train, val)
+    kept, n = D.drop_overlap(train, val)
+    assert n == 1
+    D.check_no_leak(kept, val)
+
+
+def test_domain_validation_sentence_read_by_another_voice_is_not_learned(tmp_path):
+    folder = domain(tmp_path, [("je voudrais suivre ma commande", "A", "train"),
+                               ("mon code postal est trente mille", "A", "train"),
+                               ("Je voudrais suivre ma commande.", "B", "validation")])
+    got = D.load_domain(folder, {"L01"}, D.bench_texts())
+    assert [r["texte"] for r in got["train"]] == ["mon code postal est trente mille"]
+    D.check_no_leak(got["train"], {"domaine": got["validation"]})

@@ -81,12 +81,15 @@ Pourquoi : voir `docs/DIAGNOSTIC_STT_SCRATCH.md` (WER 0,62 dès la validation, a
    - Dans le notebook : `CV_APPROUVE = True`, `CV_URL = "<lien>"`, puis « Tout exécuter ».
    - Résultat sur Drive : `data/common_voice_fr/` (parts vérifiées par SHA-256) et `manifests/common_voice_fr/manifest_parts.json`.
    - Exclusions automatiques : les phrases du banc de 36, des validations et des tests. `test.tsv` n'est jamais lu.
+   - Les phrases de Common Voice train qui recoupent `cv_dev` (texte identique ou 8 mots consécutifs) sont écartées ; leur nombre est affiché.
 2. **Phrases du domaine** (facultatif, avec consentement) : sur Drive, `data/domaine/manifest.csv` avec les colonnes `fichier, texte, locuteur, jeu` (`train` ou `validation`) et les WAV à côté.
    - Une voix du banc d'évaluation (`L01`…) est refusée : le banc doit rester une mesure sur une voix inconnue.
    - Une même voix ne peut pas être à la fois en `train` et en `validation`.
+   - Une phrase de `validation` n'est jamais apprise, même lue par une autre voix.
 3. **04b – réentraînement** (accord GPU, **budget distinct** : `checkpoints/gpu_stt_v2.json`).
    - Prérequis : `models/stt_scratch/` (le modèle actuel) doit être sur Drive. Il est vérifié par SHA-256 et n'est jamais modifié.
    - Mêmes étapes que le 04 : d'abord `ETAPE = "essai"` avec `HOURS_BUDGET = 1.0`, renvoyer l'affichage ; ensuite `ETAPE = "entrainement"`, après un second accord.
+   - L'essai mesure la vitesse réelle d'un pas, variations comprises (préparées en avance dans `WORKERS` fils) : le budget d'entraînement se décide à partir de cette mesure.
    - Résultats :
      - `checkpoints/stt_scratch_v2/`, avec `journal_entrainement.jsonl` (perte, WER d'entraînement et WER de validation) et `comparaison_v1_v2.json` ;
      - `models/stt_scratch_v2/`.

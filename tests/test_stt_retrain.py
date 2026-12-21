@@ -179,3 +179,67 @@ def test_loss_still_goes_down_with_variations(tmp_path):
     t.fit(DATA, {})
     losses = [e["perte"] for e in journal(tmp_path) if e["event"] == "perte"]
     assert len(losses) >= 4 and losses[-1] < 0.8 * losses[0]
+
+
+# ------------------------------------------------------------------ audit du 21/12 (R1) : lots préparés en avance
+def test_batch_plan_follows_the_original_order():
+    from voice_secretary.training.stt_train import batch_plan, epoch_batches
+
+    durations = [len(a) / 16000 for a, _ in DATA]
+    expected, step, epoch, pos = [], 0, 0, 0
+    batches = epoch_batches(durations, CFG, 0)
+    while step < 9:
+        if pos >= len(batches):
+            epoch, pos = epoch + 1, 0
+            batches = epoch_batches(durations, CFG, epoch)
+        expected.append((step, epoch, pos, batches[pos]))
+        step, pos = step + 1, pos + 1
+    assert list(batch_plan(durations, CFG, 0, 0, 0, 9)) == expected
+    assert list(batch_plan(durations, CFG, 4, *expected[4][1:3], 9)) == expected[4:]
+
+
+@pytest.mark.parametrize("workers", [1, 3])
+def test_workers_give_exactly_the_same_training(tmp_path, workers):
+    cfg = replace(CFG, wave_augment=True, max_epochs=2)
+    seq = Trainer(tmp_path / "seq", TINY, cfg, **QUIET)       # l'un après l'autre : la graine est globale
+    seq.fit(DATA, {"val": DATA[:2]})
+    par = Trainer(tmp_path / "par", TINY, cfg, workers=workers, **QUIET)
+    par.fit(DATA, {"val": DATA[:2]})
+    assert seq.step == par.step > 0
+    for k, v in seq.model.state_dict().items():
+        assert torch.equal(v, par.model.state_dict()[k]), k
+    evals = [[{k: v for k, v in e.items() if k != "time"} for e in journal(tmp_path / d) if e["event"] == "evaluation"]
+             for d in ("seq", "par")]
+    assert evals[0] == evals[1] and evals[0]
+
+
+def test_workers_resume_after_interruption_like_sequential(tmp_path, monkeypatch):
+    cfg = replace(CFG, wave_augment=True, max_epochs=2)
+    ref = Trainer(tmp_path / "ref", TINY, cfg, **QUIET)
+    ref.fit(DATA, {"val": DATA[:2]})
+    cut = Trainer(tmp_path / "cut", TINY, cfg, workers=2, **QUIET)
+    real = cut.train_step
+
+    def crash(*a, **k):                     # coupure de session au pas 5 (dernier checkpoint : pas 3)
+        if cut.step == 5:
+            raise KeyboardInterrupt
+        return real(*a, **k)
+
+    monkeypatch.setattr(cut, "train_step", crash)
+    with pytest.raises(KeyboardInterrupt):
+        cut.fit(DATA, {"val": DATA[:2]})
+    again = Trainer(tmp_path / "cut", TINY, cfg, workers=2, **QUIET)
+    assert again.resume() and again.step == 3
+    again.fit(DATA, {"val": DATA[:2]})
+    assert again.step == ref.step
+    for k, v in ref.model.state_dict().items():
+        assert torch.allclose(v, again.model.state_dict()[k], atol=1e-5), k
+
+
+def test_measure_speed_with_workers(tmp_path):
+    from voice_secretary.training.stt_train import measure_speed
+
+    durations = [len(a) / 16000 for a, _ in DATA]
+    step_s, eval_s = measure_speed(DATA, durations, {"v": DATA[:2]}, TINY, replace(CFG, wave_augment=True), "cpu",
+                                   tmp_path, steps=6, warm=2, workers=2)
+    assert step_s > 0 and eval_s > 0

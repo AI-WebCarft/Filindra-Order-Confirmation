@@ -129,7 +129,9 @@ def world(tmp_path, monkeypatch):
         return ns
 
     w.run = run
-    return w
+    yield w
+    for k in [k for k in sys.modules if k.startswith("voice_secretary")]:   # copie du notebook (sans stt) :
+        del sys.modules[k]                                                  # ne pas la laisser aux tests suivants
 
 
 def check_result(w):

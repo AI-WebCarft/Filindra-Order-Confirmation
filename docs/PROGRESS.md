@@ -85,6 +85,9 @@ Reste à faire (votre intervention) :
     - Common Voice FR et phrases du domaine, avec exclusion du banc (`data_prep/stt_data.py`) ;
     - notebooks `03b_stt_common_voice.ipynb` et `04b_stt_scratch_v2.ipynb`.
   - Exécution : guide Colab, § 3 ter. Chaque étape demande un accord.
+  - Audit du commit `8657596` (même jour) : trois risques corrigés avant Colab.
+    - R1 : les variations étaient trop lentes. Elles sont désormais préparées en avance dans des fils, sans changer le résultat.
+    - R2, R3 : une phrase d'entraînement recoupant une validation est écartée de l'entraînement, ce qui évite un arrêt du 04b.
 
 ## Détail de l'étape 6 (NLU from scratch, configuration B)
 - `nlu/scratch_model.py` : Transformer encodeur **joint** (intention via [CLS] + étiquettes BIO par jeton), plongement de mots + CNN de caractères (mots jamais vus). 3 couches, d=160, **0,94 M paramètres**, poids initialisés aléatoirement. Ce n'est pas un modèle génératif (§2.7).

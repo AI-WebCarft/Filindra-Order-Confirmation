@@ -161,6 +161,22 @@ def check_no_leak(train: list[dict], val: dict[str, list[dict]]) -> None:
             raise ValueError(f"{name} : textes recoupant train : {bad[:5]}")
 
 
+def drop_overlap(train: list[dict], val: dict[str, list[dict]]) -> tuple[list[dict], int]:
+    """Retire de train toute ligne dont le texte égale un texte de validation ou en partage une suite de 8 mots.
+
+    Ajout de l'audit du 21/12/2026 : avec plusieurs sources (MLS, FLEURS, Common Voice, domaine), une phrase de
+    validation peut figurer dans l'entraînement d'une autre source, et `check_no_leak` arrêterait le notebook. On
+    écarte ces phrases de l'entraînement (jamais de la validation) ; `check_no_leak` reste le contrôle final.
+    """
+    exact, seen = set(), set()
+    for rows in val.values():
+        for r in rows:
+            exact.add(normalize_for_wer(r["texte"]))
+            seen |= grams(r["texte"])
+    kept = [r for r in train if normalize_for_wer(r["texte"]) not in exact and not grams(r["texte"]) & seen]
+    return kept, len(train) - len(kept)
+
+
 # ------------------------------------------------------------------ données courtes (ajout du 21/12/2026)
 # Diagnostic : MLS et FLEURS n'ont aucun segment de moins de 3 s, alors que les réponses au téléphone durent 1 à 3 s.
 # On ajoute des phrases courtes lues par beaucoup de voix et de micros (Common Voice FR, CC0) et, si l'équipe en
@@ -298,7 +314,8 @@ def load_domain(folder: Path, bench_speakers: set[str], excluded: set[str]) -> d
     """Phrases du domaine enregistrées avec consentement : manifest.csv (fichier, texte, locuteur, jeu).
 
     Refusé : un locuteur du banc d'évaluation (la mesure doit rester faite sur une voix inconnue), un même locuteur
-    dans train et validation, un jeu inconnu, un texte non représentable. Une phrase du banc n'est jamais apprise.
+    dans train et validation, un jeu inconnu, un texte non représentable. Une phrase du banc n'est jamais apprise, ni
+    une phrase de la validation du domaine (même lue par une autre voix).
     """
     import soundfile as sf
 
@@ -318,6 +335,7 @@ def load_domain(folder: Path, bench_speakers: set[str], excluded: set[str]) -> d
     both = {r["locuteur"] for r in out["train"]} & {r["locuteur"] for r in out["validation"]}
     if both:
         raise ValueError(f"Locuteurs à la fois en train et en validation : {sorted(both)}")
+    out["train"], _ = drop_overlap(out["train"], {"validation": out["validation"]})
     return out
 
 

@@ -16,6 +16,8 @@ Ajouts du 21/12/2026, après le diagnostic sur les enregistrements réels (WER 0
 - `start_from` : poursuivre l'apprentissage à partir d'un modèle exporté (lui-même appris de zéro), vérifié par
   SHA-256 (`init_sha256`) ;
 - `select_on` : jeux de validation qui décident du meilleur modèle (les autres restent mesurés et journalisés).
+- `workers` (audit du 21/12/2026) : les lots suivants sont décodés et variés dans des fils pendant que le GPU calcule ;
+  mêmes lots et mêmes variations qu'en séquentiel (chaque lot est préparé avec son propre numéro de pas).
 """
 
 from __future__ import annotations
@@ -26,6 +28,8 @@ import math
 import os
 import random
 import time
+from collections import deque
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Callable, Sequence
@@ -208,6 +212,50 @@ def collate_audio(examples: list[Example], device: str):
             torch.tensor([len(t) for t in targets]).to(device))
 
 
+class Ahead:
+    """Prépare à l'avance les lots `(pas, époque, position, indices)` fournis par `items`.
+
+    `workers = 0` : préparation au moment voulu, dans le fil principal (comportement d'origine).
+    Sinon `depth` lots sont préparés en avance dans `workers` fils. Le résultat ne dépend pas du nombre de fils.
+    """
+
+    def __init__(self, prepare: Callable, items, workers: int = 0, depth: int | None = None) -> None:
+        self.prepare, self.items = prepare, iter(items)
+        self.pool = ThreadPoolExecutor(workers, thread_name_prefix="lots") if workers > 0 else None
+        self.queue: deque = deque()
+        for _ in range((depth or 2 * workers) if self.pool else 0):
+            self._push()
+
+    def _push(self) -> None:
+        item = next(self.items, None)
+        if item is not None:
+            self.queue.append((item, self.pool.submit(self.prepare, item[-1], item[0])))
+
+    def next(self):
+        if self.pool is None:
+            item = next(self.items)
+            return item, self.prepare(item[-1], item[0])
+        item, future = self.queue.popleft()
+        self._push()
+        return item, future.result()
+
+    def close(self) -> None:
+        if self.pool is not None:
+            self.pool.shutdown(wait=False, cancel_futures=True)
+
+
+def batch_plan(durations: Sequence[float], cfg: TrainConfig, step: int, epoch: int, pos: int, total: int):
+    """(pas, époque, position, indices) à partir d'un état donné : exactement l'ordre de la boucle d'origine."""
+    batches = epoch_batches(durations, cfg, epoch)
+    while step < total:
+        if pos >= len(batches):
+            epoch, pos = epoch + 1, 0
+            batches = epoch_batches(durations, cfg, epoch)
+            continue
+        yield step, epoch, pos, batches[pos]
+        step, pos = step + 1, pos + 1
+
+
 def data_fingerprint(*parts) -> str:
     return hashlib.sha256(json.dumps(parts, ensure_ascii=False).encode("utf-8")).hexdigest()
 
@@ -215,8 +263,9 @@ def data_fingerprint(*parts) -> str:
 # ------------------------------------------------------------------ entraînement
 class Trainer:
     def __init__(self, out_dir: Path, model_cfg: STTConfig, cfg: TrainConfig, device: str = "cpu",
-                 log: Callable[[str], None] = print, data_id: str = "") -> None:
+                 log: Callable[[str], None] = print, data_id: str = "", workers: int = 0) -> None:
         self.out, self.cfg, self.device, self.log = Path(out_dir), cfg, device, log
+        self.workers = workers                  # fils de préparation des lots : n'entre pas dans l'empreinte
         self.out.mkdir(parents=True, exist_ok=True)
         torch.manual_seed(cfg.seed)
         np.random.seed(cfg.seed)
@@ -229,6 +278,7 @@ class Trainer:
         self.fingerprint = data_fingerprint(asdict(model_cfg), config_identity(cfg), ALPHABET, data_id)
         self.probe: list[Example] = []
         self._losses: list[float] = []
+        self._ready = None                      # (lot décodé, lot varié) préparé en avance pour le pas en cours
 
     # -------------------------------------------------------------- checkpoints
     def _state(self) -> dict:
@@ -364,10 +414,28 @@ class Trainer:
     # -------------------------------------------------------------- boucle
     def vary(self, examples: list[Example]) -> list[Example]:
         """Variantes d'enregistrement, identiques pour un même (graine, pas, rang) : la reprise reste exacte."""
+        if self._ready is not None and examples is self._ready[0]:
+            return self._ready[1]                       # déjà préparé en avance pour ce lot (fils de préparation)
+        return self._varied(examples, self.step)
+
+    def _varied(self, examples: list[Example], step: int) -> list[Example]:
         if not self.cfg.wave_augment:
             return examples
-        return [(augment_wave(a, np.random.default_rng([self.cfg.seed, self.step, k]), WaveAugment()), t)
+        return [(augment_wave(a, np.random.default_rng([self.cfg.seed, step, k]), WaveAugment()), t)
                 for k, (a, t) in enumerate(examples)]
+
+    def prepare(self, train: Sequence[Example], indices: list[int], step: int):
+        """(lot décodé, lot varié) pour le pas `step` : sans état partagé, peut tourner dans un fil."""
+        raw = [train[i] for i in indices]
+        return raw, self._varied(raw, step)
+
+    def run_prepared(self, prepared, lr: float) -> float:
+        """Un pas sur un lot préparé en avance, par `train_step` (même signature qu'avant)."""
+        self._ready = prepared
+        try:
+            return self.train_step(prepared[0], lr)
+        finally:
+            self._ready = None
 
     def train_step(self, examples: list[Example], lr: float) -> float:
         wav, lengths, targets, target_lengths = collate_audio(self.vary(examples), self.device)
@@ -421,7 +489,16 @@ class Trainer:
         start = self.step
         if start >= total:
             return self._result(total, "termine")
-        last_save, batches = time.monotonic(), epoch_batches(durations, self.cfg, self.epoch)
+        last_save = time.monotonic()
+        ahead = Ahead(lambda indices, step: self.prepare(train, indices, step),
+                      batch_plan(durations, self.cfg, self.step, self.epoch, self.pos, total), self.workers)
+        try:
+            return self._loop(ahead, val, total, start, clock, reserve_h, last_save)
+        finally:
+            ahead.close()
+
+    def _loop(self, ahead: Ahead, val, total: int, start: int, clock: GPUClock | None, reserve_h: float,
+              last_save: float) -> dict:
         self.model.train()
         while self.step < total:
             if clock and clock.remaining <= reserve_h:
@@ -430,11 +507,12 @@ class Trainer:
                     self._eval_and_save(val, clock)
                 return self._result(total, "budget")
             (self.out / "fin.json").unlink(missing_ok=True)      # l'entraînement reprend : il n'est plus terminé
-            if self.pos >= len(batches):
-                self.epoch, self.pos = self.epoch + 1, 0
-                batches = epoch_batches(durations, self.cfg, self.epoch)
-            loss = self.train_step([train[i] for i in batches[self.pos]], learning_rate(self.step, total, self.cfg.lr,
-                                                                                    schedule=self.cfg.schedule))
+            (step, epoch, pos, _), examples = ahead.next()
+            if step != self.step:
+                raise RuntimeError(f"lot préparé pour le pas {step}, attendu {self.step}")
+            self.epoch, self.pos = epoch, pos
+            loss = self.run_prepared(examples, learning_rate(self.step, total, self.cfg.lr,
+                                                             schedule=self.cfg.schedule))
             self.step, self.pos = self.step + 1, self.pos + 1
             self._losses.append(loss)
             if self.step % self.cfg.log_loss_every == 0:
@@ -507,17 +585,28 @@ class Trainer:
 
 
 def measure_speed(train, durations, val: dict, model_cfg: STTConfig, cfg: TrainConfig, device: str, work: Path,
-                  clock: GPUClock | None = None, steps: int = 60, warm: int = 10) -> tuple[float, float]:
-    """(secondes par pas, secondes par évaluation) sur de vrais lots, avec un modèle jetable."""
-    t = Trainer(work, model_cfg, replace(cfg, max_steps=None), device, log=lambda m: None)
+                  clock: GPUClock | None = None, steps: int = 60, warm: int = 10,
+                  workers: int = 0) -> tuple[float, float]:
+    """(secondes par pas, secondes par évaluation) sur de vrais lots, avec un modèle jetable.
+
+    Décodage et variations compris, préparés comme pendant l'entraînement (même nombre de fils) : le nombre de pas
+    planifié tient compte du coût réel du CPU.
+    """
+    t = Trainer(work, model_cfg, replace(cfg, max_steps=None), device, log=lambda m: None, workers=workers)
     batches = [b for e in range(1 + steps) for b in epoch_batches(durations, cfg, e)][:steps]
+    ahead = Ahead(lambda indices, step: t.prepare(train, indices, step),
+                  [(k, 0, k, b) for k, b in enumerate(batches)], workers)
     t0 = time.perf_counter()
-    for k, b in enumerate(batches):
-        if k == min(warm, len(batches) - 1):
-            t0 = time.perf_counter()
-        t.train_step([train[i] for i in b], 1e-5)
-        if clock:
-            clock.tick()
+    try:
+        for k in range(len(batches)):
+            if k == min(warm, len(batches) - 1):
+                t0 = time.perf_counter()
+            _, examples = ahead.next()
+            t.run_prepared(examples, 1e-5)
+            if clock:
+                clock.tick()
+    finally:
+        ahead.close()
     step_s = (time.perf_counter() - t0) / (len(batches) - min(warm, len(batches) - 1))
     t0 = time.perf_counter()
     t.evaluate(val)

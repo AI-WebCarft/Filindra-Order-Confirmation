@@ -142,6 +142,7 @@ def test_03b_selects_writes_and_rereads(nb03b):
     extracted = {p.name for p in (nb03b.local / "cv_clips").iterdir()}
     assert not any("_test_" in n for n in extracted)                        # test.tsv jamais utilisé
     assert m["heures_train"] == round(12 * 1.2 / 3600, 2) and ns["m"]["clips_dev"] == 4
+    assert m["archive"] is None and m["dossier_corpus"] == ["cv-corpus-test"]   # archive fournie sans la cellule B
     before = {p: p.read_bytes() for p in out.rglob("*") if p.is_file()}
     (nb03b.local / "common_voice_fr.tar.gz").unlink()                       # relancé : rien n'est retéléchargé
     nb03b.run()
@@ -239,7 +240,11 @@ def test_03b_api_download_resumes_and_feeds_selection(nb03b, api):
     for secret in ("SIGNATURE-SECRETE", "CLE-API-SECRETE", "X-Amz"):
         assert secret not in out.out + out.err
         assert secret not in (nb03b.local / "cv_telechargement.json").read_text(encoding="utf-8")
-    assert (nb03b.drive.root / "data/common_voice_fr/manifest_parts.json").exists()
+    m = json.loads((nb03b.drive.root / "data/common_voice_fr/manifest_parts.json").read_text(encoding="utf-8"))
+    assert m["archive"] == {"filename": "common-voice-scripted-speech-28-0-french-dace965c.tar.gz",
+                            "sizeBytes": len(api.data), "checksum": st.payload["checksum"],
+                            "checksum_verifie": "sha256"}
+    assert m["dossier_corpus"] == ["cv-corpus-test"]
 
 
 def test_03b_api_bad_checksum_keeps_partial_and_stops(nb03b, api):

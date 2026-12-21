@@ -833,6 +833,10 @@ else:
          "heures_train": round(sum(r["duree"] for r in train) / 3600, 2),
          "locuteurs_train": len({r["locuteur"] for r in train}), "clips_dev": len(dev),
          "locuteurs_dev": len({r["locuteur"] for r in dev})}
+    telechargement = LOCAL / "cv_telechargement.json"                  # écrit par la cellule B (sans lien ni clé)
+    m["archive"] = json.loads(telechargement.read_text(encoding="utf-8")) if telechargement.exists() else None
+    m["dossier_corpus"] = sorted(prefixes) if "prefixes" in globals() else None     # relevé par la cellule C
+    print("Traçabilité :", m["archive"], m["dossier_corpus"])
     for target in (DONE, MANIFESTS / "common_voice_fr" / "manifest_parts.json"):   # en dernier : atteste la fin
         target.parent.mkdir(parents=True, exist_ok=True)
         tmp = target.with_name(target.name + ".tmp")

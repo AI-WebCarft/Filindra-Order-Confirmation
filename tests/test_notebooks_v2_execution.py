@@ -156,6 +156,123 @@ def test_03b_damaged_part_is_refused(nb03b):
         nb03b.run()
 
 
+
+class FakeStorage:
+    """Faux API Mozilla Data Collective + faux stockage signé : coupe la première réponse à mi-chemin."""
+
+    def __init__(self, data, *, api_status=200, checksum=None, cut=True, extra=None):
+        import hashlib, urllib3
+        self.data, self.api_status, self.cut, self.gets, self.posts = data, api_status, cut, [], []
+        self.payload = {"downloadUrl": "https://stockage.example/cv.tar.gz?X-Amz-Signature=SIGNATURE-SECRETE",
+                        "filename": "common-voice-scripted-speech-28-0-french-dace965c.tar.gz",
+                        "sizeBytes": len(data), "expiresAt": "2099-01-01T00:00:00.000Z",
+                        "checksum": checksum or hashlib.sha256(data).hexdigest(), **(extra or {})}
+        self.error = urllib3.exceptions.ProtocolError("coupure simulée")
+
+    def module(self):
+        storage = self
+
+        class Resp:
+            def __init__(self, status, headers=None, body=b"", payload=None, fail=False):
+                self.status_code, self.headers, self._payload = status, headers or {}, payload
+                self.raw = types.SimpleNamespace(stream=lambda n, decode_content: self._chunks(body, fail))
+
+            @staticmethod
+            def _chunks(body, fail):
+                yield body
+                if fail:
+                    raise storage.error
+
+            def json(self):
+                return self._payload
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+        def post(url, headers, timeout):
+            storage.posts.append((url, headers["Authorization"]))
+            return Resp(storage.api_status, payload=storage.payload)
+
+        def get(url, headers, stream, timeout):
+            start = int(headers["Range"].split("=")[1].rstrip("-"))
+            storage.gets.append(start)
+            n = len(storage.data)
+            if storage.cut and len(storage.gets) == 1:
+                return Resp(200, {"Content-Length": str(n)}, storage.data[:n // 2], fail=True)
+            return Resp(206, {"Content-Range": f"bytes {start}-{n - 1}/{n}", "Content-Length": str(n - start)},
+                        storage.data[start:])
+
+        return types.SimpleNamespace(post=post, get=get, RequestException=OSError)
+
+
+@pytest.fixture
+def api(nb03b, monkeypatch, capsys):
+    import getpass, shutil as sh, time as tm
+    arch = nb03b.local / "common_voice_fr.tar.gz"
+    data = arch.read_bytes()
+    arch.unlink()
+    monkeypatch.setattr(getpass, "getpass", lambda prompt: "CLE-API-SECRETE")
+    monkeypatch.setattr(tm, "sleep", lambda s: None)
+    free = {"octets": 10**12}
+    real = sh.disk_usage
+    monkeypatch.setattr(sh, "disk_usage", lambda p: real(p)._replace(free=free["octets"]))
+
+    def use(**k):
+        st = FakeStorage(data, **k)
+        monkeypatch.setitem(sys.modules, "requests", st.module())
+        return st
+    return types.SimpleNamespace(use=use, data=data, arch=arch, free=free, capsys=capsys)
+
+
+def test_03b_api_download_resumes_and_feeds_selection(nb03b, api):
+    st = api.use()
+    nb03b.run()
+    out = api.capsys.readouterr()
+    assert st.posts == [("https://mozilladatacollective.com/api/datasets/cmxnx2e4900g107o0qec27lcb/download",
+                         "Bearer CLE-API-SECRETE")]
+    assert st.gets == [0, len(api.data) // 2]                          # reprise exactement après la coupure
+    assert api.arch.read_bytes() == api.data
+    assert "SHA256 conforme" in out.out and "Structure compatible" in out.out
+    for secret in ("SIGNATURE-SECRETE", "CLE-API-SECRETE", "X-Amz"):
+        assert secret not in out.out + out.err
+        assert secret not in (nb03b.local / "cv_telechargement.json").read_text(encoding="utf-8")
+    assert (nb03b.drive.root / "data/common_voice_fr/manifest_parts.json").exists()
+
+
+def test_03b_api_bad_checksum_keeps_partial_and_stops(nb03b, api):
+    api.use(checksum="0" * 64, cut=False)
+    with pytest.raises(RuntimeError, match="SHA256 différent"):
+        nb03b.run()
+    assert not api.arch.exists() and (nb03b.local / "common_voice_fr.tar.gz.part").exists()
+    assert not (nb03b.drive.root / "data/common_voice_fr").exists()
+
+
+def test_03b_api_stops_before_download_if_disk_is_short(nb03b, api):
+    st = api.use()
+    api.free["octets"] = 8 * 10**9                                     # moins que la marge exigée
+    with pytest.raises(RuntimeError, match="Espace disque insuffisant"):
+        nb03b.run()
+    assert st.gets == [] and not api.arch.exists()
+
+
+@pytest.mark.parametrize("status, why", [(401, "clé API"), (403, "conditions"), (429, "quota")])
+def test_03b_api_refusal_is_explained_without_the_key(nb03b, api, status, why):
+    api.use(api_status=status)
+    with pytest.raises(RuntimeError, match=why) as e:
+        nb03b.run()
+    assert "CLE-API-SECRETE" not in str(e.value)
+
+
+def test_03b_api_wrong_archive_is_refused(nb03b, api):
+    st = api.use(extra={"filename": "common-voice-scripted-speech-27-0-french.tar.gz"})
+    with pytest.raises(RuntimeError, match="au lieu de"):
+        nb03b.run()
+    assert st.gets == []
+
+
 # ====================================================================== 04b : réentraînement
 def export_v1(root):
     """Faux « modèle actuel » de l'application : même architecture minuscule que les cellules modifiées."""

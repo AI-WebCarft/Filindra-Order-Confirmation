@@ -504,7 +504,8 @@ NB03B = [
 
 Pourquoi (diagnostic du 21/12/2026) : MLS et FLEURS n'ont **aucun segment de moins de 3 s**. Les réponses au téléphone durent 1 à 3 s, et le modèle n'a jamais entendu de micros variés.
 
-- **Licence** : Common Voice est publié en **CC0**. Le téléchargement demande d'accepter les conditions de Mozilla sur la page du jeu de données : c'est à vous de le faire, puis de copier le lien de l'archive dans `CV_URL`.
+- **Licence** : Common Voice est publié en **CC0**. Le téléchargement demande d'accepter les conditions de Mozilla sur la page du jeu de données (Mozilla Data Collective) : c'est à vous de le faire.
+- **Téléchargement** : par l'API Mozilla Data Collective (section 0, clé API saisie de façon masquée), version 28.0, archive `common-voice-scripted-speech-28-0-french-dace965c.tar.gz` (28,59 Go). `CV_URL` reste possible à la place.
 - **Sélection** (`stt_data.select_common_voice`) :
   - clips de 1 à 10 s de `train.tsv` ;
   - texte entièrement écrivable par le modèle ;
@@ -524,6 +525,275 @@ assert drive_usage_gb() + 1.8 <= 10.4, "Budget Drive (§4.5) dépassé : s'arrê
 !pip -q install pyarrow soundfile
 '''),
     embed_modules(STT_MODULES),
+    md(r'''
+## 0. Archive Common Voice 28.0 FR par l'API Mozilla Data Collective (disque Colab uniquement)
+
+Exécuter **A, B puis C, une par une**. Ces trois cellules ne font rien si la sélection est déjà sur Drive ou si l'archive est déjà dans `/content/work`.
+
+- **A** demande la clé API par une saisie masquée (`getpass`) : elle n'est ni affichée, ni écrite dans le notebook, ni sur disque.
+- **B** demande un lien temporaire à l'API, vérifie l'espace disque, télécharge l'archive dans `/content/work` (jamais sur Drive) avec reprise après coupure, puis contrôle la taille exacte et le checksum fourni par l'API. Le lien signé n'est jamais affiché.
+- **C** lit l'archive en flux et vérifie qu'elle a la structure attendue par le chargeur (`fr/train.tsv`, `fr/dev.tsv`, `fr/clip_durations.tsv`, `fr/clips/*.mp3`), sans rien écrire.
+
+Ne lancer « 1. Sélection vérifiée » qu'après validation des sorties de B et C.
+'''),
+    code(r'''
+# Cellule A – Clé API Mozilla Data Collective : saisie masquée, jamais affichée ni écrite sur disque.
+# Ne collez JAMAIS la clé dans le code d'une cellule.
+from getpass import getpass
+
+CV_DEJA_PREPARE = (DRIVE / "data" / "common_voice_fr" / "manifest_parts.json").exists()
+CV_ARCHIVE_PRESENTE = (LOCAL / "common_voice_fr.tar.gz").exists()
+MDC_API_KEY = None
+if CV_DEJA_PREPARE or CV_ARCHIVE_PRESENTE:
+    print("Sélection déjà sur Drive ou archive déjà présente : aucune clé nécessaire.")
+elif CV_URL:
+    print("CV_URL est renseigné : l'API n'est pas utilisée.")
+else:
+    MDC_API_KEY = getpass("Clé API Mozilla Data Collective (saisie masquée) : ").strip()
+    assert MDC_API_KEY, "Clé vide : arrêt"
+    print("Clé reçue. Elle reste en mémoire pour cette session uniquement.")
+'''),
+    code(r'''
+# Cellule B – Archive Common Voice 28.0 FR → disque temporaire de Colab (/content/work), jamais Drive.
+# Ni le lien signé ni la clé ne sont affichés ou écrits sur disque.
+import errno, hashlib, shutil, time
+from datetime import datetime, timedelta, timezone
+from urllib.parse import urlsplit
+import requests
+import urllib3
+from tqdm.auto import tqdm
+
+DATASET_ID = "cmxnx2e4900g107o0qec27lcb"
+NOM_ATTENDU = "common-voice-scripted-speech-28-0-french-dace965c.tar.gz"
+TAILLE_DOC = 28_590_000_000                    # taille annoncée sur la page du jeu de données
+API = f"https://mozilladatacollective.com/api/datasets/{DATASET_ID}/download"
+ARCH = LOCAL / "common_voice_fr.tar.gz"        # nom attendu par la cellule « 1. Sélection vérifiée »
+PART = ARCH.with_name(ARCH.name + ".part")
+META = LOCAL / "cv_telechargement.json"       # nom, taille, checksum : jamais le lien ni la clé
+MARGE = 8_000_000_000                          # .tsv extraits + clips retenus + marge
+assert LOCAL in ARCH.parents and Path("/content/drive") not in ARCH.parents, ARCH
+
+ERREURS = {401: "clé API absente ou invalide",
+           403: "profil incomplet, conditions du jeu non acceptées ou accès non approuvé",
+           404: "jeu de données introuvable", 410: "jeu de données retiré",
+           429: "quota atteint (7 téléchargements par jour, remis à zéro à minuit UTC)"}
+
+
+class Interruption(Exception):
+    pass
+
+
+def demander_lien():
+    """POST à l'API → (lien, taille ou None, checksum, expiration, hôte). Erreurs sans clé ni lien."""
+    try:
+        r = requests.post(API, headers={"Authorization": f"Bearer {MDC_API_KEY}",
+                                        "Content-Type": "application/json"}, timeout=60)
+    except requests.RequestException as e:
+        raise RuntimeError(f"API injoignable ({type(e).__name__})") from None
+    if r.status_code != 200:
+        raise RuntimeError(f"API : HTTP {r.status_code} – {ERREURS.get(r.status_code, 'réponse inattendue')}")
+    try:
+        p = r.json()
+    except ValueError:
+        raise RuntimeError("API : réponse non JSON") from None
+    url = p.get("downloadUrl") if isinstance(p, dict) else None
+    if not url:
+        raise RuntimeError(f"Réponse API sans downloadUrl (champs reçus : {sorted(p) if isinstance(p, dict) else '?'})")
+    if p.get("filename") and p["filename"] != NOM_ATTENDU:
+        raise RuntimeError(f"Archive proposée « {p['filename']} » au lieu de « {NOM_ATTENDU} » : arrêt")
+    if urlsplit(url).scheme != "https":
+        raise RuntimeError("Lien de téléchargement non HTTPS : arrêt")
+    try:
+        expire = datetime.fromisoformat(str(p["expiresAt"]).replace("Z", "+00:00"))
+        if expire.tzinfo is None:
+            expire = expire.replace(tzinfo=timezone.utc)
+    except (KeyError, ValueError):
+        expire = datetime.now(timezone.utc) + timedelta(hours=11)
+        print("⚠ Expiration du lien non fournie : supposée dans 11 h")
+    taille = int(p["sizeBytes"]) if p.get("sizeBytes") else None
+    return url, taille, str(p.get("checksum") or "").strip().lower(), expire, urlsplit(url).netloc
+
+
+def total_annonce(r, deja):
+    """Taille totale d'après la réponse du stockage (Content-Range ou Content-Length), sinon None."""
+    plage = r.headers.get("Content-Range", "")
+    if "/" in plage and plage.rsplit("/", 1)[1].isdigit():
+        return int(plage.rsplit("/", 1)[1])
+    longueur = r.headers.get("Content-Length", "")
+    return int(longueur) + (deja if r.status_code == 206 else 0) if longueur.isdigit() else None
+
+
+def verifier_checksum(chemin, checksum, taille):
+    valeur = checksum.split(":")[-1]
+    algo = {64: "sha256", 32: "md5"}.get(len(valeur))
+    if not algo or any(c not in "0123456789abcdef" for c in valeur):
+        print(f"⚠ Checksum dans un format non reconnu ({len(valeur)} caractères) : NON vérifié")
+        return "non vérifié"
+    h = hashlib.new(algo)
+    with open(chemin, "rb") as f, tqdm(total=taille, unit="B", unit_scale=True, unit_divisor=1024,
+                                       desc=algo.upper()) as barre:
+        for bloc in iter(lambda: f.read(16 << 20), b""):
+            h.update(bloc)
+            barre.update(len(bloc))
+    if h.hexdigest() != valeur:
+        raise RuntimeError(f"{algo.upper()} différent de celui de l'API : archive corrompue. "
+                           f"Rien n'est renommé ni supprimé ; me transmettre cette sortie.")
+    print(f"✅ {algo.upper()} conforme à celui de l'API")
+    return algo
+
+
+def telecharger():
+    url, taille, checksum, expire, hote = demander_lien()
+    print(f"Archive : {NOM_ATTENDU} | {(taille or TAILLE_DOC) / 1e9:.2f} Go"
+          f"{'' if taille else ' (taille de la page : non fournie par l’API)'} | hôte {hote} | "
+          f"lien valable jusqu'au {expire:%d/%m %H:%M} UTC")
+    print("Checksum fourni par l'API :", "oui" if checksum else "NON (intégrité vérifiée seulement à la lecture)")
+
+    deja = PART.stat().st_size if PART.exists() else 0
+    if taille and deja > taille:
+        raise RuntimeError("Fichier partiel plus grand que l'archive : le supprimer à la main puis relancer")
+    libre, besoin = shutil.disk_usage(LOCAL).free, (taille or TAILLE_DOC) - deja + MARGE
+    print(f"Disque Colab : {libre / 1e9:.1f} Go libres, {besoin / 1e9:.1f} Go nécessaires")
+    if libre < besoin:
+        raise RuntimeError("Espace disque insuffisant sur Colab : arrêt avant tout téléchargement")
+
+    barre = tqdm(total=taille or TAILLE_DOC, initial=deja, unit="B", unit_scale=True, unit_divisor=1024,
+                 desc="Common Voice 28.0 FR")
+    essais = renouvellements = 0
+    try:
+        while taille is None or deja < taille:
+            avant = deja
+            try:
+                if datetime.now(timezone.utc) > expire - timedelta(minutes=10):
+                    renouvellements += 1
+                    if renouvellements > 3:
+                        raise RuntimeError("Lien renouvelé 3 fois sans succès : arrêt pour préserver le quota")
+                    url, _, _, expire, _ = demander_lien()
+                    print("Lien renouvelé (expiré ou proche de l'expiration).")
+                with requests.get(url, headers={"Range": f"bytes={deja}-"}, stream=True, timeout=(30, 120)) as r:
+                    if r.status_code in (401, 403):            # lien expiré ou refusé : en redemander un
+                        expire = datetime.now(timezone.utc)
+                        raise Interruption(f"HTTP {r.status_code} sur le stockage")
+                    if r.status_code == 200 and deja:          # reprise ignorée par le serveur : repartir de zéro
+                        print("Le serveur ignore la reprise : redémarrage depuis 0")
+                        deja = avant = 0
+                        barre.reset(total=taille or TAILLE_DOC)
+                    elif r.status_code == 206:
+                        if not r.headers.get("Content-Range", "").startswith(f"bytes {deja}-"):
+                            raise Interruption("Content-Range inattendu")
+                    elif r.status_code != 200:
+                        raise Interruption(f"HTTP {r.status_code} sur le stockage")
+                    total = total_annonce(r, deja)
+                    if taille is None and total:
+                        taille = total
+                        barre.reset(total=taille)
+                        barre.update(deja)
+                    elif total and total != taille:
+                        raise RuntimeError(f"Le stockage annonce {total} octets, l'API {taille} : arrêt")
+                    with open(PART, "ab" if deja else "wb") as f:
+                        for bloc in r.raw.stream(8 << 20, decode_content=False):
+                            f.write(bloc)
+                            deja += len(bloc)
+                            barre.update(len(bloc))
+                if taille is None:
+                    raise RuntimeError("Taille de l'archive inconnue (ni API ni stockage) : arrêt")
+                if deja == avant:
+                    raise Interruption("connexion fermée sans données")
+                essais = 0
+            except (requests.RequestException, urllib3.exceptions.HTTPError, OSError, Interruption) as e:
+                if isinstance(e, OSError) and e.errno == errno.ENOSPC:
+                    raise RuntimeError("Disque Colab plein pendant le téléchargement : arrêt") from None
+                essais += 1
+                detail = str(e) if isinstance(e, Interruption) else type(e).__name__   # jamais l'URL
+                if essais > 20:
+                    raise RuntimeError(f"Échec après 20 reprises ({detail}). Relancer la cellule : "
+                                       f"le téléchargement reprendra à {deja / 1e9:.2f} Go.") from None
+                attente = min(300, 15 * essais)
+                print(f"Interruption ({detail}) – reprise dans {attente} s, {deja / 1e9:.2f} Go déjà reçus")
+                time.sleep(attente)
+                deja = PART.stat().st_size if PART.exists() else 0
+                barre.reset(total=taille or TAILLE_DOC)
+                barre.update(deja)
+    finally:
+        barre.close()
+        url = None
+
+    recu = PART.stat().st_size
+    if recu != taille:
+        raise RuntimeError(f"Taille reçue {recu} ≠ taille annoncée {taille} : rien n'est renommé")
+    print(f"✅ Taille exacte : {recu} octets")
+    verifie = verifier_checksum(PART, checksum, taille) if checksum else "non fourni"
+    META.write_text(json.dumps({"filename": NOM_ATTENDU, "sizeBytes": taille, "checksum": checksum,
+                                "checksum_verifie": verifie}), encoding="utf-8")
+    PART.rename(ARCH)
+    print(f"Archive prête : {ARCH} ({ARCH.stat().st_size / 1e9:.2f} Go). Son contenu n'est pas encore lu.")
+
+
+try:
+    if CV_DEJA_PREPARE:
+        print("Sélection déjà sur Drive : aucun téléchargement.")
+    elif ARCH.exists():
+        print(f"Archive déjà présente ({ARCH.stat().st_size / 1e9:.2f} Go) : pas de nouveau téléchargement.")
+    elif CV_URL:
+        print("CV_URL renseigné : la cellule « 1. Sélection vérifiée » téléchargera l'archive.")
+    else:
+        telecharger()
+finally:
+    MDC_API_KEY = None                         # la clé n'est plus nécessaire
+!df -h /content | tail -1
+'''),
+    code(r'''
+# Cellule C – Structure réelle de l'archive comparée à ce que lit le chargeur du 03b. Aucune écriture.
+import io, tarfile
+from pathlib import PurePosixPath
+import soundfile as sf
+
+if CV_DEJA_PREPARE:
+    print("Sélection déjà sur Drive : contrôle de l'archive inutile.")
+elif not ARCH.exists():
+    print("Archive absente : contrôle impossible, « 1. Sélection vérifiée » la téléchargera depuis CV_URL.")
+else:
+    BESOINS = {"train.tsv", "dev.tsv", "clip_durations.tsv"}
+    tailles, entetes, premiere, prefixes, mp3 = {}, {}, {}, set(), None
+    t0, n = time.time(), 0
+    with tarfile.open(ARCH, "r|gz") as tar:
+        for m in tar:
+            n += 1
+            if n % 100_000 == 0:
+                print(f"  … {n} entrées lues ({time.time() - t0:.0f} s)")
+            if not m.isfile():
+                continue
+            parts = PurePosixPath(m.name).parts
+            if len(parts) >= 2 and parts[-2] == "fr" and m.name.endswith(".tsv"):       # règle de D.extract_tsvs
+                prefixes.add("/".join(parts[:-2]))
+                lignes = tar.extractfile(m).read(1 << 16).decode("utf-8", "replace").splitlines() + ["", ""]
+                tailles[parts[-1]] = m.size
+                entetes[parts[-1]], premiere[parts[-1]] = lignes[0].split("\t"), lignes[1].split("\t")
+            elif (mp3 is None and len(parts) >= 3 and parts[-3] == "fr" and parts[-2] == "clips"
+                  and m.name.endswith(".mp3")):                                           # règle de D.extract_clips
+                mp3 = (parts[-1], tar.extractfile(m).read())
+            if BESOINS <= tailles.keys() and mp3:
+                break
+    print(f"Lecture arrêtée après {n} entrées ({time.time() - t0:.0f} s)")
+    print("Dossier des .tsv :", sorted(prefixes))
+    print(".tsv trouvés :", {k: f"{v / 1e6:.1f} Mo" for k, v in sorted(tailles.items())})
+    manque = BESOINS - tailles.keys()
+    assert not manque, f"Absents : {sorted(manque)} → NE PAS lancer la sélection, me transmettre cette sortie"
+    for k in ("train.tsv", "dev.tsv"):
+        print(f"Colonnes {k} :", entetes[k])
+        assert {"client_id", "path", "sentence"} <= set(entetes[k]), f"{k} : colonnes attendues absentes"
+    print("Colonnes clip_durations.tsv :", entetes["clip_durations.tsv"])
+    assert entetes["clip_durations.tsv"][:2] == ["clip", "duration[ms]"], "clip_durations.tsv : format inattendu"
+    chemin = dict(zip(entetes["train.tsv"], premiere["train.tsv"]))["path"]
+    assert "/" not in chemin and chemin.endswith(".mp3"), f"path inattendu dans train.tsv : {chemin}"
+    int(premiere["clip_durations.tsv"][1])
+    assert mp3, "Aucun clip fr/clips/*.mp3 trouvé"
+    audio, sr = sf.read(io.BytesIO(mp3[1]), dtype="float32")
+    print(f"Clip décodé : {sr} Hz, {len(audio) / sr:.2f} s, {'stéréo' if audio.ndim == 2 else 'mono'}")
+    if not any("cv-corpus-28.0-2026-12-04" in p for p in prefixes):
+        print("⚠ Dossier différent de cv-corpus-28.0-2026-12-04 : me le signaler (n'empêche pas la lecture)")
+    print("✅ Structure compatible avec le chargeur du 03b. Attendre la validation avant « 1. Sélection vérifiée ».")
+'''),
     md("## 1. Sélection vérifiée, écrite sur Drive"),
     code(r'''
 import subprocess

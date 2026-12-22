@@ -41,6 +41,61 @@ Identité de démonstration (fictive) : commande `1042`, `Sara Benali`, code pos
 Outils internes : `tools\chat_cli.py` (conversation au clavier), `tools\journal.py` (relire un appel),
 `tools\reset_orders.py --oui` (remettre les commandes à zéro). Résultats et limites : [docs/RAPPORT_FINAL.md](docs/RAPPORT_FINAL.md).
 
+## Parcours utilisateur
+
+Captures de l'application réelle, avec des clients et des commandes fictifs. Ces parcours ont été saisis au clavier ;
+l'agent suit les mêmes étapes à la voix, dont la transcription reste expérimentale.
+
+### Confirmer une commande
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/captures/confirmation-1-accueil.jpg" alt="Écran d'accueil"><br><b>1. Accueil.</b> Le client démarre l'appel.</td>
+    <td width="50%" valign="top"><img src="docs/captures/confirmation-2-identite.jpg" alt="Demande d'identité"><br><b>2. Identité.</b> L'assistante demande le numéro de commande, le nom et le code postal.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/captures/confirmation-3-relecture.jpg" alt="Relecture des informations"><br><b>3. Relecture.</b> Les informations sont relues ; le client les valide avant toute vérification.</td>
+    <td width="50%" valign="top"><img src="docs/captures/confirmation-4-question.jpg" alt="Question de confirmation"><br><b>4. Question.</b> L'identité est vérifiée. L'assistante demande un accord explicite.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/captures/confirmation-5-confirmee.jpg" alt="Commande confirmée"><br><b>5. Action.</b> Après le « oui », la commande passe à « Confirmée ».</td>
+    <td width="50%" valign="top"><img src="docs/captures/confirmation-6-resume.jpg" alt="Résumé de fin d'appel"><br><b>6. Résumé.</b> L'appel se termine par un récapitulatif.</td>
+  </tr>
+</table>
+
+### Annuler une commande
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/captures/annulation-1-demande.jpg" alt="Demande d'annulation"><br><b>1. Demande.</b> L'annulation est comprise ; l'identité est d'abord vérifiée.</td>
+    <td width="50%" valign="top"><img src="docs/captures/annulation-2-question.jpg" alt="Question avant l'annulation"><br><b>2. Question.</b> La commande est rappelée. Rien n'est encore annulé.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/captures/annulation-3-annulee.jpg" alt="Commande annulée"><br><b>3. Action.</b> Après l'accord, la commande est annulée et le remboursement expliqué.</td>
+  </tr>
+</table>
+
+### Modifier une adresse de livraison
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/captures/modification-1-question.jpg" alt="Demande de la nouvelle adresse"><br><b>1. Question.</b> Une fois l'identité vérifiée, l'assistante demande la nouvelle adresse.</td>
+    <td width="50%" valign="top"><img src="docs/captures/modification-2-relecture.jpg" alt="Relecture de la nouvelle adresse"><br><b>2. Relecture.</b> L'adresse est relue et doit être confirmée.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/captures/modification-3-enregistree.jpg" alt="Adresse enregistrée"><br><b>3. Action.</b> La nouvelle adresse est enregistrée.</td>
+  </tr>
+</table>
+
+### Quand l'action est refusée
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/captures/refus-commande-expediee.jpg" alt="Refus d'une commande expédiée"><br><b>Commande déjà expédiée.</b> L'annulation est refusée, avec une explication et la solution du retour.</td>
+    <td width="50%" valign="top"><img src="docs/captures/acces-bloque.jpg" alt="Accès bloqué"><br><b>Trois identités incorrectes.</b> L'accès aux commandes est bloqué pour cet appel.</td>
+  </tr>
+</table>
+
 ## Structure
 
 ```

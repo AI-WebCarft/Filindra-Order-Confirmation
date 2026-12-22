@@ -16,7 +16,7 @@ from voice_secretary.audio import resample
 from voice_secretary.config import PROJECT_ROOT
 from voice_secretary.stt.base import STTResult
 from voice_secretary.stt.scratch_decoder import Decoder, Reading
-from voice_secretary.stt.scratch_stt import DEFAULT_CHECKPOINT, ScratchSTT
+from voice_secretary.stt.scratch_stt import ScratchSTT
 
 CORPUS = PROJECT_ROOT / "data" / "nlu" / "train.jsonl"
 IDENTITY = ("numero_commande", "nom", "code_postal")
@@ -73,8 +73,17 @@ def split_at_pauses(x: np.ndarray, sr: int, pause: float = 0.6, shortest: float 
     return [x[max(0, a * hop - edge):min(x.size, (b + 1) * hop + edge)] for a, b in merged]
 
 
+# Poids utilisés par l'application : deuxième entraînement (notebook 04b). Le premier reste dans models/stt_scratch :
+# remettre ce nom de dossier ici suffit pour y revenir.
+APP_CHECKPOINT = PROJECT_ROOT / "models" / "stt_scratch_v2"
+
+
 class GuidedScratchSTT(ScratchSTT):
-    def __init__(self, model_name: str | None = None, checkpoint: str | Path = DEFAULT_CHECKPOINT, device: str = "cpu",
+    @staticmethod
+    def is_ready(checkpoint: str | Path = APP_CHECKPOINT) -> bool:
+        return ScratchSTT.is_ready(checkpoint)
+
+    def __init__(self, model_name: str | None = None, checkpoint: str | Path = APP_CHECKPOINT, device: str = "cpu",
                  corpus: Path = CORPUS) -> None:
         super().__init__(model_name, checkpoint, device)
         self.decoder = Decoder(corpus)
